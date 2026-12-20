@@ -120,19 +120,9 @@ public final class GameActivity extends SDLActivity {
         String config = getIntent().getStringExtra("config");
         String saves = getIntent().getStringExtra("saves");
         String[] mods = documentMods != null ? documentMods : getIntent().getStringArrayExtra("mods");
-        String[] args = NativeLaunch.buildArgs(iwad, mods, config, saves);
-        String[] touchOptions = getIntent().getStringArrayExtra("touch_options");
-        if (touchOptions == null) touchOptions = new String[0];
-        String[] profileOptions = getIntent().getStringArrayExtra("profile_options");
-        if (profileOptions == null) profileOptions = new String[0];
-        String[] withRenderer = java.util.Arrays.copyOf(args, args.length + 2 + touchOptions.length + profileOptions.length);
-        // OpenGL ES renderer (UZDoom BACKEND_OPENGLES=2). The touch overlay
-        // uses UZDoom's renderer-agnostic 2D layer, not SDL_Renderer, so it
-        // also works if Vulkan (BACKEND_VULKAN=1) is selected.
-        withRenderer[args.length] = "+vid_preferbackend";
-        withRenderer[args.length + 1] = "2";
-        System.arraycopy(touchOptions, 0, withRenderer, args.length + 2, touchOptions.length);
-        System.arraycopy(profileOptions, 0, withRenderer, args.length + 2 + touchOptions.length, profileOptions.length);
+        String[] withRenderer = EngineArguments.build(iwad, mods, config, saves,
+            getIntent().getStringArrayExtra("touch_options"),
+            getIntent().getStringArrayExtra("profile_options"));
         android.util.Log.i("RiftDeck", "session=" + session + " effective launch arguments=" + java.util.Arrays.toString(withRenderer));
         return withRenderer;
     }

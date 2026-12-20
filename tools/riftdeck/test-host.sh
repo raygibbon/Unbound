@@ -44,6 +44,7 @@ javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/ArtworkSizing.java \
     android/app/src/main/java/org/riftdeck/app/PackConfigSeed.java \
     android/app/src/main/java/org/riftdeck/app/NativeLaunch.java \
+    android/app/src/main/java/org/riftdeck/app/EngineArguments.java \
     android/app/src/main/java/org/riftdeck/app/TouchOptions.java \
     android/app/src/main/java/org/riftdeck/app/QuickTouchSettings.java \
     android/app/src/main/java/org/riftdeck/app/ControllerProfiles.java \

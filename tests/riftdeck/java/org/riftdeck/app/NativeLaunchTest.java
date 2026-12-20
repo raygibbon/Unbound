@@ -14,6 +14,14 @@ public final class NativeLaunchTest {
         if (!Arrays.equals(patches, new String[]{"-iwad", "/game.wad", "-config", "/cfg", "-savedir", "/saves", "-file", "/mods/one.pk3", "-deh", "/mods/two.BEX"})) throw new AssertionError(Arrays.toString(patches));
         try { NativeLaunch.buildArgs("", new String[0], "/cfg", "/saves"); throw new AssertionError("empty IWAD accepted"); }
         catch (IllegalArgumentException expectedError) { }
+        String[] complete = EngineArguments.build("/game.wad", new String[]{"/mods/one.pk3"}, "/cfg", "/saves",
+            new String[]{"+touch_opacity", "0.5"}, new String[]{"+vid_maxfps", "60"});
+        String[] completeExpected = {"-iwad", "/game.wad", "-config", "/cfg", "-savedir", "/saves",
+            "-file", "/mods/one.pk3", "+vid_preferbackend", "2", "+touch_opacity", "0.5", "+vid_maxfps", "60"};
+        if (!Arrays.equals(completeExpected, complete)) throw new AssertionError(Arrays.toString(complete));
+        String[] withoutOptions = EngineArguments.build("/game.wad", null, "/cfg", "/saves", null, null);
+        if (!Arrays.equals(withoutOptions, new String[]{"-iwad", "/game.wad", "-config", "/cfg", "-savedir", "/saves", "+vid_preferbackend", "2"}))
+            throw new AssertionError(Arrays.toString(withoutOptions));
         System.out.println("PASS: JNI ordered launch arguments and Unicode roundtrip");
     }
 }

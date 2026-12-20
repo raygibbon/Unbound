@@ -17,7 +17,7 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 - **U05 — not started:** implement and validate defaults/global/game/session hierarchy and gameplay, graphics, touch, controller, audio and advanced settings; ensure persistence and engine ownership.
 - **U06 — not started:** reusable theme and responsive controller-accessible home, library, detail, pack editor, content manager, settings, controller, touch editor and diagnostics screens; validate replacement paths.
 - **U07 — not started:** unified in-game overlay, quick settings and lifecycle actions; configurable touch and controller input, ownership and classic aiming.
-- **U08 — not started:** consolidate engine bridge, launch specification, configuration/input translation, resources, saves, failure handling and session lifecycle.
+- **U08 — in progress:** `EngineArguments` now owns the existing complete argument assembly previously in `GameActivity` (content arguments remain in JNI); consolidate engine bridge, launch specification, configuration/input translation, resources, saves, failure handling and session lifecycle.
 - **U09 — not started:** measure and improve startup, scan, artwork, launch, storage, frame pacing, input, memory and repeated sessions; preserve private storage performance.
 - **U10 — not started:** add required regression coverage, build ARM64 APK, run available emulator/device and legally available game compatibility tests; explicitly record untested cases.
 - **U11 — not started:** final audit, obsolete path/resource cleanup, licensing, documentation, all tests, release build, commit and push.
@@ -28,6 +28,9 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 - Initial Android build without environment variables failed because `ANDROID_NDK_HOME` was not set; NDK 27.0.12077973 is installed under `~/Android/Sdk/ndk`. Retry with `ANDROID_HOME`, `ANDROID_SDK_ROOT` and `ANDROID_NDK_HOME` set completed successfully (`build/unbound-2-android-baseline.log`, final APK stage status 0). `sh tools/riftdeck/verify-android.sh` passed signature, ARM64 ELF, direct dependencies, JNI/SDL exports, resources and source marker; SHA-256 `a7000b86e66e772b9f38d568563049625249ceffa6107321427929b5037c9ab8`. Dynamic loading and device execution were not tested.
 - `adb devices -l` showed one unauthorized USB device. No connected instrumentation, physical-device or game-compatibility tests have been performed in this session.
 - Initial inventory: `LauncherActivity.java` is 2,122 lines and `ContentCatalog.java` 773 lines; `ManagedGames`, `ContentCatalog`, and `GamePackLibrary` coexist. The launcher merges `ManagedGames` private-file listings and `ContentCatalog` SQLite document references, while `GamePackLibrary` reads records from launcher preferences. Their identities and migration dependencies need detailed investigation before consolidation. `GameActivity` assembles renderer and profile arguments around `NativeLaunch`, while launcher settings are spread across launcher and controller preferences. Six tracked Python bytecode files were found. Existing app ID `org.riftdeck.app` must remain stable for data compatibility.
+- `EngineArguments` extraction: host suite passed with complete content, renderer, touch and profile argument ordering and null-option cases. ARM64 debug build and APK verification passed; APK SHA-256 `261f48f2d2642858699a494d7ba65829ef7afb7f7eb3069ab2bb72940d1712b9`. This is a partial boundary, not a complete engine bridge.
+- Against initial commit `255e14149`, 36 files under `src` differ (including the added `src/riftdeck` components and edits in engine lifecycle, input, GLES and rendering); each modification still requires upstream review before declaring it minimal.
+- Existing vertical touch sensitivity is clamped to at least 0.05 in both Java and native code; an explicit vertical-aim off setting is not yet implemented.
 - An APK release build is not yet established; existing Cart documentation says the adapter currently supports debug builds only.
 
 ## Outstanding defects and blockers
@@ -38,4 +41,4 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 
 ## Exact next action
 
-Continue the U01 audit, especially catalogue/configuration persistence and upstream modifications; then implement safe consolidation and migration. Continue U02–U11 and record tests and commits as work proceeds.
+Implement and test an explicit vertical-aim setting, preserving previous defaults and controller isolation. Continue the U01 audit, especially catalogue/configuration persistence and upstream modifications; then implement safe consolidation and migration. Continue U02–U11 and record tests and commits as work proceeds.
