@@ -3,6 +3,8 @@ package org.riftdeck.app;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HashMap;
+import android.net.Uri;
 import java.util.Set;
 
 /** Combines existing managed files and catalogue references without changing their identities. */
@@ -18,8 +20,17 @@ final class LibraryRepository {
     private final SnapshotCache<Inventory> cache;
     private static final class Inventory {
         final ArrayList<ManagedGames.Game> games, mods, documents;
-        Inventory(ArrayList<ManagedGames.Game> games, ArrayList<ManagedGames.Game> mods, ArrayList<ManagedGames.Game> documents) {
-            this.games = games; this.mods = mods; this.documents = documents;
+        final ArrayList<ContentCatalog.Entry> entries;
+        final ArrayList<Uri> folders;
+        final HashMap<String, String> classifications;
+        final HashSet<String> excluded;
+        final HashMap<String, Integer> locations;
+        Inventory(ArrayList<ManagedGames.Game> games, ArrayList<ManagedGames.Game> mods,
+                  ArrayList<ManagedGames.Game> documents, ArrayList<ContentCatalog.Entry> entries,
+                  ArrayList<Uri> folders, HashMap<String, String> classifications,
+                  HashSet<String> excluded, HashMap<String, Integer> locations) {
+            this.games = games; this.mods = mods; this.documents = documents; this.entries = entries;
+            this.folders = folders; this.classifications = classifications; this.excluded = excluded; this.locations = locations;
         }
     }
     LibraryRepository(ContentCatalog catalog, File games, File mods, File launchContent) {
@@ -39,10 +50,34 @@ final class LibraryRepository {
         ArrayList<ManagedGames.Game> localGames = catalog.managedFiles(ContentCatalog.GAMES, games);
         ArrayList<ManagedGames.Game> localMods = catalog.managedFiles(ContentCatalog.MODS, mods);
         ArrayList<ManagedGames.Game> documents = new ArrayList<>();
-        for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED})
-            for (ContentCatalog.Entry entry : catalog.entries(category)) documents.add(localAwareReference(entry, launchContent));
-        return new Inventory(localGames, localMods, documents);
+        ArrayList<ContentCatalog.Entry> entries = new ArrayList<>();
+        HashMap<String, Integer> locations = new HashMap<>();
+        String[] categories = {ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED};
+        for (String category : categories) for (ContentCatalog.Entry entry : catalog.entries(category)) {
+            entries.add(entry);
+            documents.add(localAwareReference(entry, launchContent));
+            locations.put(category + ":" + entry.id, catalog.locations(category, entry.id).size());
+        }
+        HashMap<String, String> classifications = new HashMap<>();
+        HashSet<String> excluded = new HashSet<>();
+        ArrayList<ManagedGames.Game> all = new ArrayList<>(localGames); all.addAll(localMods); all.addAll(documents);
+        for (ManagedGames.Game game : all) {
+            if (classifications.containsKey(game.hash)) continue;
+            classifications.put(game.hash, catalog.classification(game.hash, null));
+            for (String category : categories) if (catalog.isExcluded(category, game.hash)) excluded.add(category + ":" + game.hash);
+        }
+        return new Inventory(localGames, localMods, documents, entries, catalog.folders(), classifications, excluded, locations);
     }
+    ArrayList<ContentCatalog.Entry> entriesIfReady(String category) {
+        ArrayList<ContentCatalog.Entry> result = new ArrayList<>(); Inventory loaded = cache.peek();
+        if (loaded != null) for (ContentCatalog.Entry entry : loaded.entries) if (category.equals(entry.category)) result.add(entry);
+        return result;
+    }
+    int locationCount(String category, String id) {
+        Inventory loaded = cache.peek(); Integer count = loaded == null ? null : loaded.locations.get(category + ":" + id);
+        return count == null ? 0 : count;
+    }
+    ArrayList<Uri> foldersIfReady() { Inventory loaded = cache.peek(); return loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.folders); }
     ArrayList<ManagedGames.Game> localGames() { return new ArrayList<>(cache.get().games); }
     ArrayList<ManagedGames.Game> localGamesIfReady() { Inventory loaded = cache.peek(); return loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.games); }
     ArrayList<ManagedGames.Game> localModsIfReady() { Inventory loaded = cache.peek(); return loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.mods); }
@@ -55,15 +90,23 @@ final class LibraryRepository {
         return result;
     }
     ArrayList<ManagedGames.Game> modInventory() { return inventory(true); }
-    String classification(String id, String fallback) { return catalog.classification(id, fallback); }
-    boolean isExcluded(String category, String id) { return catalog.isExcluded(category, id); }
+    String classification(String id, String fallback) {
+        Inventory loaded = cache.peek();
+        if (loaded != null && loaded.classifications.containsKey(id)) {
+            String value = loaded.classifications.get(id); return value == null ? fallback : value;
+        }
+        return fallback;
+    }
+    boolean isExcluded(String category, String id) {
+        Inventory loaded = cache.peek(); return loaded != null && loaded.excluded.contains(category + ":" + id);
+    }
     void classify(java.util.List<String> ids, String category) { catalog.classify(ids, category); }
     void setExcluded(String category, String id, boolean excluded) { catalog.setExcluded(category, id, excluded); }
     void setExcludedBulk(java.util.List<String> categories, java.util.List<String> ids, boolean excluded) {
         catalog.setExcludedBulk(categories, ids, excluded);
     }
     private boolean hidden(String category, String id) {
-        return catalog.isExcluded(category, id) || !category.equals(catalog.classification(id, category));
+        return isExcluded(category, id) || !category.equals(classification(id, category));
     }
     Snapshot games(Set<String> preserve) {
         ArrayList<ManagedGames.Game> inventory = inventory();

@@ -101,7 +101,7 @@ public final class LauncherActivity extends Activity {
         });
         layout.addView(folder);
         rescan = new Button(this); rescan.setText("Rescan Library");
-        rescan.setOnClickListener(v -> scanFolders(catalog.folders()));
+        rescan.setOnClickListener(v -> scanFolders(libraryRepository.foldersIfReady()));
         layout.addView(rescan);
         files = new Button(this); files.setText("Add File");
         files.setOnClickListener(v -> selectDocuments(SELECT_FILES));
@@ -136,8 +136,20 @@ public final class LauncherActivity extends Activity {
         buildLauncher();
         busy = true;
         refresh("Checking registered inventory…");
-        busy = false;
-        scanFolders(catalog.folders());
+        background.execute(() -> {
+            ArrayList<Uri> folders = null;
+            String failure = null;
+            try { folders = catalog.folders(); } catch (RuntimeException e) { failure = message(e); }
+            final ArrayList<Uri> availableFolders = folders;
+            final String problem = failure;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                busy = false;
+                if (problem != null) showGames("Cannot read registered folders: " + problem);
+                else if (cancelImport.get()) showGames("Inventory scan cancelled.");
+                else scanFolders(availableFolders);
+            });
+        });
     }
     private int dp(float value) { return theme.dp(value); }
     private android.graphics.drawable.Drawable artwork(String path) { return theme.artwork(path); }
@@ -431,8 +443,8 @@ public final class LauncherActivity extends Activity {
     private static String message(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
     private void showGames(String text) {
         status.setText(text); folder.setEnabled(!busy); files.setEnabled(!busy);
-        rescan.setEnabled(!busy && (!catalog.folders().isEmpty() ||
-            !catalog.entries(ContentCatalog.GAMES).isEmpty() || !catalog.entries(ContentCatalog.MODS).isEmpty()));
+        rescan.setEnabled(!busy && (!libraryRepository.foldersIfReady().isEmpty() ||
+            !libraryRepository.entriesIfReady(ContentCatalog.GAMES).isEmpty() || !libraryRepository.entriesIfReady(ContentCatalog.MODS).isEmpty()));
         cancel.setEnabled(busy && !cancelImport.get()); cancel.setVisibility(busy ? android.view.View.VISIBLE : android.view.View.GONE);
         ManagedGames.Game selected = selectedGame();
         play.setEnabled(!busy && !libraryLoading && selected != null && selected.available && !selected.info.needsBase);
@@ -545,7 +557,7 @@ public final class LauncherActivity extends Activity {
         java.util.HashSet<String> referenced = new java.util.HashSet<>();
         HashMap<String, ArrayList<String>> resourceLabels = new HashMap<>();
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS})
-            for (ContentCatalog.Entry entry : catalog.entries(category)) {
+            for (ContentCatalog.Entry entry : libraryRepository.entriesIfReady(category)) {
                 if (entry.fingerprint == null) continue;
                 referenced.add(entry.fingerprint);
                 ArrayList<String> labels = resourceLabels.get(entry.fingerprint);
@@ -665,7 +677,7 @@ public final class LauncherActivity extends Activity {
     }
     private void showInventory(LinearLayout panel) {
         Button rescanAll = new Button(this); rescanAll.setText("Rescan All");
-        rescanAll.setEnabled(!busy); rescanAll.setOnClickListener(v -> scanFolders(catalog.folders())); addButton(panel, rescanAll);
+        rescanAll.setEnabled(!busy); rescanAll.setOnClickListener(v -> scanFolders(libraryRepository.foldersIfReady())); addButton(panel, rescanAll);
         Button folders = new Button(this); folders.setText("Manage Folders");
         folders.setEnabled(!busy); folders.setOnClickListener(v -> manageFolders()); addButton(panel, folders);
         Button excluded = new Button(this); excluded.setText("Restore Excluded Content");
@@ -673,7 +685,7 @@ public final class LauncherActivity extends Activity {
         Button bulk = new Button(this); bulk.setText("Select Inventory Entries");
         bulk.setEnabled(!busy); addButton(panel, bulk);
         Button repair = new Button(this); repair.setText("Repair Inventory");
-        repair.setEnabled(!busy); repair.setOnClickListener(v -> scanFolders(catalog.folders())); addButton(panel, repair);
+        repair.setEnabled(!busy); repair.setOnClickListener(v -> scanFolders(libraryRepository.foldersIfReady())); addButton(panel, repair);
         Button removeMissing = new Button(this); removeMissing.setText("Remove Missing References");
         removeMissing.setEnabled(!busy); removeMissing.setOnClickListener(v ->
             new AlertDialog.Builder(this).setTitle("Remove missing references?")
@@ -685,9 +697,9 @@ public final class LauncherActivity extends Activity {
         addButton(panel, removeMissing);
 
         ArrayList<ContentCatalog.Entry> entries = new ArrayList<>();
-        entries.addAll(catalog.entries(ContentCatalog.GAMES));
-        entries.addAll(catalog.entries(ContentCatalog.MODS));
-        entries.addAll(catalog.entries(ContentCatalog.UNCLASSIFIED));
+        entries.addAll(libraryRepository.entriesIfReady(ContentCatalog.GAMES));
+        entries.addAll(libraryRepository.entriesIfReady(ContentCatalog.MODS));
+        entries.addAll(libraryRepository.entriesIfReady(ContentCatalog.UNCLASSIFIED));
         entries.sort((a, b) -> Boolean.compare(b.available, a.available));
         ArrayList<ManagedGames.Game> localGames = libraryRepository.localGamesIfReady();
         ArrayList<ManagedGames.Game> localMods = libraryRepository.localModsIfReady();
@@ -713,7 +725,7 @@ public final class LauncherActivity extends Activity {
             if (!shown.add(assigned + ":" + key)) continue;
             String state = entry.available ? "Available" : "Unavailable — missing or permission revoked";
             TextView row = label(classificationLabel(assigned) + " · " +
-                entry.name + "\n" + state + (hidden ? " · excluded" : "") + " · " + catalog.locations(entry.category, entry.id).size() + " location(s)", 13);
+                entry.name + "\n" + state + (hidden ? " · excluded" : "") + " · " + libraryRepository.locationCount(entry.category, entry.id) + " location(s)", 13);
             row.setPadding(dp(8), dp(8), dp(8), dp(8));
             row.setOnClickListener(v -> { if (hidden) restoreEntry(entry.category, entry.id); else manageEntry(entry); });
             inventoryRows.addView(row);
@@ -757,11 +769,25 @@ public final class LauncherActivity extends Activity {
     private static String classificationLabel(String category) {
         return ContentCatalog.GAMES.equals(category) ? "Game" : ContentCatalog.MODS.equals(category) ? "Mod" : "Unclassified";
     }
+    private void updateLibrary(Runnable change, String success) {
+        if (busy) return;
+        busy = true; showGames("Updating inventory…");
+        background.execute(() -> {
+            String error = null;
+            try { change.run(); } catch (RuntimeException e) { error = message(e); }
+            final String failure = error;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                busy = false;
+                refresh(failure == null ? success : "Cannot update inventory: " + failure);
+            });
+        });
+    }
     private void chooseClassification(java.util.List<String> ids) {
         new AlertDialog.Builder(this).setTitle("Classify content")
             .setItems(new String[]{"Game", "Mod", "Unclassified"}, (d, which) -> {
-                libraryRepository.classify(ids, new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED}[which]);
-                refresh("Classification updated.");
+                String category = new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED}[which];
+                updateLibrary(() -> libraryRepository.classify(ids, category), "Classification updated.");
             }).setNegativeButton("Cancel", null).show();
     }
     private void manageLocalEntry(String category, String id) {
@@ -773,8 +799,7 @@ public final class LauncherActivity extends Activity {
     }
 
     private void restoreEntry(String category, String id) {
-        libraryRepository.setExcluded(category, id, false);
-        refresh("Entry restored.");
+        updateLibrary(() -> libraryRepository.setExcluded(category, id, false), "Entry restored.");
     }
 
     private void manageEntry(ContentCatalog.Entry entry) {
@@ -804,15 +829,14 @@ public final class LauncherActivity extends Activity {
             .setMessage("Hide this entry from the inventory? The original file and its references will be retained. You can restore it later." +
                 (packReferences > 0 ? " " + packReferences + " Game Pack(s) reference this content and remain available." : ""))
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (d, w) -> {
-                libraryRepository.setExcluded(category, id, true);
-                refresh("Entry excluded. Original files and references were retained.");
+                updateLibrary(() -> libraryRepository.setExcluded(category, id, true), "Entry excluded. Original files and references were retained.");
             }).show();
     }
 
     private void showExcludedContent() {
         ArrayList<ContentCatalog.Entry> excluded = new ArrayList<>();
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED})
-            for (ContentCatalog.Entry entry : catalog.entries(category))
+            for (ContentCatalog.Entry entry : libraryRepository.entriesIfReady(category))
                 if (libraryRepository.isExcluded(category, entry.id)) excluded.add(entry);
         ArrayList<String> categories = new ArrayList<>(), ids = new ArrayList<>();
         ArrayList<CharSequence> labels = new ArrayList<>();
@@ -830,8 +854,7 @@ public final class LauncherActivity extends Activity {
         if (labels.isEmpty()) { showGames("No excluded content."); return; }
         new AlertDialog.Builder(this).setTitle("Restore Excluded Content")
             .setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> {
-                libraryRepository.setExcluded(categories.get(which), ids.get(which), false);
-                refresh("Entry restored.");
+                updateLibrary(() -> libraryRepository.setExcluded(categories.get(which), ids.get(which), false), "Entry restored.");
             }).setNegativeButton("Close", null).show();
     }
 
@@ -839,7 +862,7 @@ public final class LauncherActivity extends Activity {
         ArrayList<String> categories = new ArrayList<>(), ids = new ArrayList<>();
         ArrayList<CharSequence> labels = new ArrayList<>();
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED}) {
-            for (ContentCatalog.Entry entry : catalog.entries(category)) {
+            for (ContentCatalog.Entry entry : libraryRepository.entriesIfReady(category)) {
                 String assigned = libraryRepository.classification(entry.id, category);
                 if (!inventoryMatches(assigned, entry.name, entry.available, libraryRepository.isExcluded(category, entry.id), filter, query)) continue;
                 categories.add(category); ids.add(entry.id);
@@ -870,14 +893,12 @@ public final class LauncherActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle("Selected entries")
                     .setItems(new String[]{"Delete from Inventory", "Restore excluded content", "Change classification"}, (choice, action) -> {
                         if (action == 1) {
-                            libraryRepository.setExcludedBulk(chosenCategories, chosenIds, false);
-                            refresh("Selected entries restored.");
+                            updateLibrary(() -> libraryRepository.setExcludedBulk(chosenCategories, chosenIds, false), "Selected entries restored.");
                         } else if (action == 2) chooseClassification(chosenIds);
                         else new AlertDialog.Builder(this).setTitle("Delete selected entries?")
                             .setMessage("Hide " + chosenIds.size() + " selected entries? Original files, game packs and references are retained.")
                             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (confirm, which) -> {
-                                libraryRepository.setExcludedBulk(chosenCategories, chosenIds, true);
-                                refresh("Selected entries excluded.");
+                                updateLibrary(() -> libraryRepository.setExcludedBulk(chosenCategories, chosenIds, true), "Selected entries excluded.");
                             }).show();
                     }).setNegativeButton("Cancel", null).show();
             }).create();
