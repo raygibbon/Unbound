@@ -54,6 +54,7 @@ public final class LauncherActivity extends Activity {
     private boolean gameStarting;
     private ContentCatalog catalog;
     private LibraryRepository libraryRepository;
+    private GamePackStore packStore;
     private android.os.CancellationSignal scanCancel;
     private String pendingExport;
     private String pendingLocateCategory, pendingLocateId, pendingReconnectCategory, pendingReconnectUri;
@@ -64,6 +65,7 @@ public final class LauncherActivity extends Activity {
         super.onCreate(state);
         theme = new UnboundTheme(this); overrides = new ArtworkOverrides(this); catalog = new ContentCatalog(this);
         libraryRepository = new LibraryRepository(catalog, library(), modLibrary(), new File(getFilesDir(), "launch-content"));
+        packStore = new GamePackStore(getPreferences(MODE_PRIVATE));
         if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
         selectedId = state != null ? state.getString("selected_game") : getPreferences(MODE_PRIVATE).getString("selected_game", null);
         selectedPackId = state != null ? state.getString("selected_pack_tile") : getPreferences(MODE_PRIVATE).getString("selected_pack_tile", null);
@@ -1259,19 +1261,7 @@ public final class LauncherActivity extends Activity {
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         new AlertDialog.Builder(this).setTitle("Delete pack?").setMessage("Delete " + currentPackName(game) + "? Shared files and saves will be retained.")
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (confirm, ignored) -> {
-                ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.remove(id);
-                String key = "options." + game.hash + "." + id;
-                prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
-                    .remove("pack.name." + game.hash + "." + id).remove("mods." + game.hash + "." + id)
-                    .remove("pack.version." + game.hash + "." + id).remove("pack.created." + game.hash + "." + id)
-                    .remove("pack.description." + game.hash + "." + id)
-                    .remove("pack.controller.gameplay." + game.hash + "." + id)
-                    .remove("pack.controller.menu." + game.hash + "." + id)
-                    .remove("pack.controller.physical." + game.hash + "." + id)
-                    .remove("pack.modified." + game.hash + "." + id).remove("pack.last_played." + game.hash + "." + id)
-                    .remove("pack.artwork." + id)
-                    .remove(key + ".configured").remove(key + ".master").remove(key + ".effects")
-                    .remove(key + ".music").remove(key + ".fps").remove("pack.current." + game.hash).remove("selected_pack_tile").apply();
+                packStore.remove(game.hash, id);
                 selectedPackId = null; showGames("Pack removed. Shared files and existing saves were retained."); showSection(currentSection);
             }).show();
     }
@@ -1285,16 +1275,10 @@ public final class LauncherActivity extends Activity {
     }
     private android.graphics.drawable.Drawable cardBackground() { return theme.cardBackground(); }
     private String currentPack(ManagedGames.Game game) {
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
-        try {
-            String id = prefs.getString("pack.current." + game.hash, "");
-            if (!GamePackLibrary.validId(id) || !ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")).contains(id)) return "";
-            return id;
-        } catch (ClassCastException e) { return ""; }
+        return packStore.current(game.hash);
     }
     private String currentPackName(ManagedGames.Game game) {
-        String id = currentPack(game);
-        return id.isEmpty() ? "Default" : getPreferences(MODE_PRIVATE).getString("pack.name." + game.hash + "." + id, "Unnamed pack");
+        return packStore.name(game.hash, currentPack(game));
     }
     private String profileOptionsKey(ManagedGames.Game game) { return "options." + game.hash + "." + currentPack(game); }
     private android.content.SharedPreferences controllerProfile(ManagedGames.Game game, String pack) {
@@ -1571,14 +1555,7 @@ public final class LauncherActivity extends Activity {
                                 showGames("Pack name must be 1–80 characters without control characters."); return;
                             }
                             String id = UUID.randomUUID().toString();
-                            ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.add(id);
-                            prefs.edit().putString("pack.ids." + game.hash, ModSelection.encode(ids))
-                                .putString("pack.name." + game.hash + "." + id, name)
-                                .putInt("pack.version." + game.hash + "." + id, 1)
-                                .putString("pack.current." + game.hash, id)
-                                .putString("selected_pack_tile", id)
-                                .putLong("pack.created." + game.hash + "." + id, System.currentTimeMillis())
-                                .putLong("pack.modified." + game.hash + "." + id, System.currentTimeMillis()).apply();
+                            packStore.create(game.hash, id, name, System.currentTimeMillis());
                             selectedPackId = id;
                             showGames("Created pack: " + name + ". Select its mods to continue.");
                         }).setNegativeButton("Cancel", null).show();
@@ -1726,16 +1703,10 @@ public final class LauncherActivity extends Activity {
     }
     private static String modId(ManagedGames.Game mod) { return mod.hash + "/" + mod.wad.getName(); }
     private ArrayList<String> selectedMods(ManagedGames.Game game) {
-        try { return ModSelection.decode(getPreferences(MODE_PRIVATE).getString(modPreference(game), "")); }
-        catch (ClassCastException e) { return new ArrayList<>(); }
+        return packStore.mods(game.hash, currentPack(game));
     }
     private void saveModSelection(ManagedGames.Game game, ArrayList<String> chosen) {
-        android.content.SharedPreferences.Editor edit = getPreferences(MODE_PRIVATE).edit();
-        if (chosen.isEmpty()) edit.remove(modPreference(game)); else edit.putString(modPreference(game), ModSelection.encode(chosen));
-        String id = currentPack(game);
-        if (!id.isEmpty()) edit.putInt("pack.version." + game.hash + "." + id, 1)
-            .putLong("pack.modified." + game.hash + "." + id, System.currentTimeMillis());
-        edit.apply();
+        packStore.saveMods(game.hash, currentPack(game), chosen, System.currentTimeMillis());
     }
     private void selectMods() {
         ManagedGames.Game game = selectedGame();
