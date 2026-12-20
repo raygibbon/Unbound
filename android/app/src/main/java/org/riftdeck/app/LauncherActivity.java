@@ -624,8 +624,25 @@ public final class LauncherActivity extends Activity {
     }
     private void showStorageManagement() {
         if (busy) return;
-        File root = new File(getFilesDir(), "launch-content");
-        ArrayList<LocalResourceStorage.Item> items = LocalResourceStorage.list(root);
+        busy = true; showGames("Checking local storage…");
+        background.execute(() -> {
+            String error = null; ArrayList<LocalResourceStorage.Item> found = null;
+            long total = 0, usable = 0;
+            try {
+                found = LocalResourceStorage.list(new File(getFilesDir(), "launch-content"));
+                total = getFilesDir().getTotalSpace(); usable = getFilesDir().getUsableSpace();
+            } catch (RuntimeException e) { error = message(e); }
+            ArrayList<LocalResourceStorage.Item> items = found; String failure = error;
+            long totalBytes = total, usableBytes = usable;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                busy = false;
+                if (failure != null) { showGames("Cannot inspect local storage: " + failure); return; }
+                showGames("Local storage ready."); showStorageManagement(items, totalBytes, usableBytes);
+            });
+        });
+    }
+    private void showStorageManagement(ArrayList<LocalResourceStorage.Item> items, long totalBytes, long usableBytes) {
         java.util.HashSet<String> referenced = new java.util.HashSet<>();
         HashMap<String, ArrayList<String>> resourceLabels = new HashMap<>();
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS})
@@ -641,8 +658,8 @@ public final class LauncherActivity extends Activity {
         long used = 0; for (LocalResourceStorage.Item item : items) used += item.bytes;
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(8), dp(16), dp(8));
-        panel.addView(label("Internal storage: " + android.text.format.Formatter.formatFileSize(this, getFilesDir().getTotalSpace()) +
-            " total · " + android.text.format.Formatter.formatFileSize(this, getFilesDir().getUsableSpace()) + " available\n" +
+        panel.addView(label("Internal storage: " + android.text.format.Formatter.formatFileSize(this, totalBytes) +
+            " total · " + android.text.format.Formatter.formatFileSize(this, usableBytes) + " available\n" +
             "Local resources: " + android.text.format.Formatter.formatFileSize(this, used), 14));
         panel.addView(label("Removing a local copy keeps its original library entry, source, profiles and saves.", 12));
         ArrayList<String> unused = new ArrayList<>(), all = new ArrayList<>();
@@ -1706,27 +1723,38 @@ public final class LauncherActivity extends Activity {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty() || name.length() > 80 || name.chars().anyMatch(Character::isISOControl)) { showGames("Pack name must be 1–80 characters without control characters."); return; }
                 String id = duplicate ? UUID.randomUUID().toString() : original;
-                if (duplicate) {
-                    try { copyEngineConfigForNewPack(game, original, ModSelection.decode(sourceMods), id); }
-                    catch (IOException e) { showGames("Cannot create pack configuration: " + message(e)); return; }
-                }
-                if (duplicate && !original.isEmpty() && controllerProfile(game, original).getBoolean("profile.active", false))
-                    copyControllerProfile(controllerProfile(game, original), controllerProfile(game, id));
-                packStore.renameOrDuplicate(game.hash, original, id, name, duplicate, sourceMods, System.currentTimeMillis());
-                selectedPackId = id;
-                showGames((duplicate ? "Copied mods, audio and frame cap; engine settings and saves remain separate: " : "Renamed pack: ") + name);
-                refreshPacks((duplicate ? "Copied pack: " : "Renamed pack: ") + name);
-                if (duplicate && !original.isEmpty()) background.execute(() -> {
+                if (!duplicate) { finishPackName(game, original, id, name, false, sourceMods); return; }
+                busy = true; showGames("Copying pack configuration…");
+                background.execute(() -> {
                     String error = null;
-                    try { overrides.copyPackArtwork(original, id); } catch (IOException e) { error = message(e); }
-                    String problem = error; runOnUiThread(() -> {
-                        if (!isDestroyed() && id.equals(selectedPackId)) {
-                            if (problem != null) showGames("Pack copied; cannot copy its artwork: " + problem);
-                            updateLaunchSummary(); if (currentSection == 0) showSection(0);
-                        }
+                    try { copyEngineConfigForNewPack(game, original, ModSelection.decode(sourceMods), id); }
+                    catch (Exception e) { error = message(e); }
+                    String failure = error;
+                    runOnUiThread(() -> {
+                        if (isDestroyed()) return;
+                        busy = false;
+                        if (failure != null) { showGames("Cannot create pack configuration: " + failure); return; }
+                        finishPackName(game, original, id, name, true, sourceMods);
                     });
                 });
             }).show();
+    }
+    private void finishPackName(ManagedGames.Game game, String original, String id, String name, boolean duplicate, String sourceMods) {
+        if (duplicate && !original.isEmpty() && controllerProfile(game, original).getBoolean("profile.active", false))
+            copyControllerProfile(controllerProfile(game, original), controllerProfile(game, id));
+        packStore.renameOrDuplicate(game.hash, original, id, name, duplicate, sourceMods, System.currentTimeMillis());
+        selectedPackId = id;
+        refreshPacks((duplicate ? "Copied pack: " : "Renamed pack: ") + name);
+        if (duplicate && !original.isEmpty()) background.execute(() -> {
+            String error = null;
+            try { overrides.copyPackArtwork(original, id); } catch (IOException e) { error = message(e); }
+            String problem = error; runOnUiThread(() -> {
+                if (!isDestroyed() && id.equals(selectedPackId)) {
+                    if (problem != null) showGames("Pack copied; cannot copy its artwork: " + problem);
+                    updateLaunchSummary(); if (currentSection == 0) showSection(0);
+                }
+            });
+        });
     }
     private void copyEngineConfigForNewPack(ManagedGames.Game game, String sourcePack, ArrayList<String> mods, String newPack) throws IOException {
         PackConfigSeed.copy(new File(getFilesDir(), "profiles"), ModSelection.packProfileId(game.hash, mods, sourcePack),
