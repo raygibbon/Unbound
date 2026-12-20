@@ -5,7 +5,7 @@ Baseline: `3c61ce75b` (merged main), branch `feature/android-engine-optimisation
 | Milestone | Status |
 | --- | --- |
 | P00 Baseline and selection | In progress: baseline host suite passed; base and imported-pack selection fixes pass host tests and Android Java compilation. Device performance capture pending. |
-| P01 GLES shader cache | In progress: existing GLES cache is disconnected from binary load and save. |
+| P01 GLES shader cache | Implemented for Android GLES 2 with OES program binaries; host suite and incremental ARM64 integration build passed; APK verification passed (SHA-256 `665e3800dd479befc4a8569e5cd4e9c3ca2022b4d626072dd6fe03fe6db89909`). Driver/device validation and cold/warm measurements pending. |
 | P02 GLES 3.x | Not implemented. |
 | P03 GPU batching | Not implemented. |
 | P04 ARM64 ZScript | Not implemented. |
@@ -17,4 +17,8 @@ Baseline: `3c61ce75b` (merged main), branch `feature/android-engine-optimisation
 | P10 Audio | Not implemented. |
 | P11 Upstream fixes | Not implemented. |
 
-Existing measurement tool: `tools/riftdeck/capture-android-performance.py`. The connected device is authorised and shows Doom, Doom II and a Brutal Doom pack; the isolated Android test runner is not installed. Comparable cold/warm runs require the baseline APK and test runner, identical game content and settings. No performance improvement has been measured.
+Existing measurement tool: `tools/riftdeck/capture-android-performance.py`. The connected Android 16 Mali-G52 device is authorised and shows Doom, Doom II and a Brutal Doom pack. Installing the isolated test runner returned `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`; no benchmark or device rendering validation was run. The original APK was backed up at `build/optimisation-original-device.apk` (SHA-256 `700e99a32b20e0b9969c3d731c849260ca7bfb287815b39cba02f98ff1b4f985`), and the installed app was not replaced. Comparable cold/warm runs require the baseline APK and test runner, identical game content and settings. No performance improvement has been measured.
+
+## Shader cache provenance and limits
+
+The OES extension approach was informed by [sandstranger/UZDoom commit `00efb503a6df113d1dcd8b761b7a2ed50576bdc7`](https://github.com/sandstranger/UZDoom/commit/00efb503a6df113d1dcd8b761b7a2ed50576bdc7), GPL-3.0-or-later in the existing renderer files. That commit depends on its newer GLES 3 renderer and was not cherry-picked; this is an adaptation to the existing 5.0.3 GLES 2 renderer. The cache uses the existing driver/source identity, caps storage at 128 programs and 32 MiB, rejects oversized binaries, and falls back to compilation. `gles_program_binary_cache` is the diagnostic switch. GLES 3 core support, error-path device tests, desktop validation and measured cold/warm comparisons remain open.

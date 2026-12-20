@@ -38,6 +38,8 @@ namespace OpenGLESRenderer
 FString GetGLSLPrecision();
 
 bool IsShaderCacheActive();
+bool RestoreGLESProgramBinary(GLuint, const TArray<uint8_t> &, uint32_t);
+void StoreGLESProgramBinary(GLuint, const FString &, const FString &);
 TArray<uint8_t> LoadCachedProgramBinary(const FString &vertex, const FString &fragment, uint32_t &binaryFormat);
 void SaveCachedProgramBinary(const FString &vertex, const FString &fragment, const TArray<uint8_t> &binary, uint32_t binaryFormat);
 
@@ -153,6 +155,11 @@ void FShaderProgram::Link(const char *name)
 		binary = LoadCachedProgramBinary(mShaderSources[Vertex], mShaderSources[Fragment], binaryFormat);
 
 	bool loadedFromBinary = false;
+    if (binary.Size()) {
+        mProgram = glCreateProgram();
+        loadedFromBinary = RestoreGLESProgramBinary(mProgram, binary, binaryFormat);
+        if (!loadedFromBinary) { glDeleteProgram(mProgram); mProgram = 0; }
+    }
 
 	if (!loadedFromBinary)
 	{
@@ -174,6 +181,7 @@ void FShaderProgram::Link(const char *name)
 		{
 			I_FatalError("Link Shader '%s':\n%s\n", name, GetProgramInfoLog(mProgram).GetChars());
 		}
+        StoreGLESProgramBinary(mProgram, mShaderSources[Vertex], mShaderSources[Fragment]);
 	}
 
 	// This is only for old OpenGL which didn't allow to set the binding from within the shader.
