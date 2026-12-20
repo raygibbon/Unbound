@@ -67,6 +67,26 @@ final class GamePackStore {
         edit.apply();
         return true;
     }
+    String artwork(String id) { return prefs.getString("pack.artwork." + id, "custom"); }
+    String description(String base, String id) { return prefs.getString("pack.description." + base + "." + id, ""); }
+    String encodedMods(String base, String id) { return prefs.getString(modKey(base, id), ""); }
+    void setControllerAssignment(String base, String id, String component, String scope, long now) {
+        if (!java.util.Arrays.asList("gameplay", "menu", "physical").contains(component) ||
+            !java.util.Arrays.asList("", "global", "game", "pack").contains(scope))
+            throw new IllegalArgumentException("Invalid controller assignment");
+        String key = "pack.controller." + component + "." + base + "." + id;
+        SharedPreferences.Editor edit = prefs.edit();
+        if (scope.isEmpty()) edit.remove(key); else edit.putString(key, scope);
+        edit.putLong("pack.modified." + base + "." + id, now).apply();
+    }
+    boolean recordPlayed(String base, String id, long started) {
+        if (!GamePackLibrary.validId(id)) return false;
+        try {
+            if (!ModSelection.decode(prefs.getString("pack.ids." + base, "")).contains(id)) return false;
+        } catch (ClassCastException e) { return false; }
+        prefs.edit().putLong("pack.last_played." + base + "." + id, started).apply();
+        return true;
+    }
     void saveDescription(String base, String id, String description, long now) {
         prefs.edit().putString("pack.description." + base + "." + id, description)
             .putLong("pack.modified." + base + "." + id, now).apply();

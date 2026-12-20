@@ -35,6 +35,12 @@ public final class GamePackStoreHostTest {
         if (!"+unbound_aim_mode".equals(profiles.arguments(base, first)[0])) throw new AssertionError("unconfigured aiming defaults");
         store.create(base, first, "Original", 1);
         store.saveMods(base, first, Arrays.asList("b/second.pk3", "a/first.wad"), 2);
+        store.saveDescription(base, first, "Description", 2);
+        store.setArtwork(first, "default");
+        store.setControllerAssignment(base, first, "gameplay", "pack", 2);
+        if (!"Description".equals(store.description(base, first)) || !"default".equals(store.artwork(first)) ||
+            !"pack".equals(prefs.getString("pack.controller.gameplay." + base + "." + first, ""))) throw new AssertionError("pack metadata");
+        if (!store.recordPlayed(base, first, 7) || store.recordPlayed(base, copy, 7)) throw new AssertionError("pack play validation");
         Map<String, ?> snapshot = store.snapshot();
         if (!GamePackLibrary.forBase(base, snapshot).get(0).mods.equals(Arrays.asList("b/second.pk3", "a/first.wad")))
             throw new AssertionError("pack snapshot lost mod order");

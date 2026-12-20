@@ -943,7 +943,7 @@ public final class LauncherActivity extends Activity {
         android.graphics.drawable.Drawable themed = artwork(fallback); return themed != null ? themed : theme.asset("fallback", "icon");
     }
     private android.graphics.drawable.Drawable packArtwork(ManagedGames.Game game, String id) {
-        String mode = getPreferences(MODE_PRIVATE).getString("pack.artwork." + id, "custom");
+        String mode = packStore.artwork(id);
         if (mode.startsWith("bundled:")) {
             android.graphics.drawable.Drawable bundled = artwork(mode.substring("bundled:".length()));
             if (bundled != null) return bundled;
@@ -1903,24 +1903,19 @@ public final class LauncherActivity extends Activity {
         String[] names = {"Gameplay touch", "Menu touch", "Physical controller"};
         String[] keys = {"gameplay", "menu", "physical"};
         new AlertDialog.Builder(this).setTitle("Controller assignments").setItems(names, (dialog, component) -> {
-            String key = "pack.controller." + keys[component] + "." + game.hash + "." + id;
             String[] scopes = {"Inherit existing defaults", "Global profile", "Game profile", "This pack's profile"};
             new AlertDialog.Builder(this).setTitle(names[component]).setItems(scopes, (pick, choice) -> {
                 if ((choice == 2 && !controllerProfile(game, "").getBoolean("profile.active", false)) ||
                     (choice == 3 && !controllerProfile(game, id).getBoolean("profile.active", false))) {
                     showGames("Create that controller profile in Configure first."); return;
                 }
-                android.content.SharedPreferences.Editor edit = getPreferences(MODE_PRIVATE).edit();
-                if (choice == 0) edit.remove(key); else edit.putString(key, new String[]{"", "global", "game", "pack"}[choice]);
-                edit.putLong("pack.modified." + game.hash + "." + id, System.currentTimeMillis()).apply();
+                packStore.setControllerAssignment(game.hash, id, keys[component], new String[]{"", "global", "game", "pack"}[choice], System.currentTimeMillis());
                 showGames(names[component] + ": " + scopes[choice]);
             }).setNegativeButton("Cancel", null).show();
         }).setNegativeButton("Cancel", null).show();
     }
     private void editPackDescription(ManagedGames.Game game, String id) {
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
-        String key = "pack.description." + game.hash + "." + id;
-        EditText input = new EditText(this); input.setMinLines(2); input.setMaxLines(5); input.setText(prefs.getString(key, ""));
+        EditText input = new EditText(this); input.setMinLines(2); input.setMaxLines(5); input.setText(packStore.description(game.hash, id));
         new AlertDialog.Builder(this).setTitle("Game Pack description").setView(input).setNegativeButton("Cancel", null)
             .setPositiveButton("Save", (dialog, which) -> {
                 String value = input.getText().toString().trim();
@@ -2239,10 +2234,6 @@ public final class LauncherActivity extends Activity {
             })
             .setNegativeButton("Cancel", null).show();
     }
-    private String modPreference(ManagedGames.Game game) {
-        String pack = currentPack(game);
-        return "mods." + game.hash + (pack.isEmpty() ? "" : "." + pack);
-    }
     private void managePacks() {
         ManagedGames.Game game = selectedGame(); if (game == null || busy) return;
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
@@ -2294,9 +2285,9 @@ public final class LauncherActivity extends Activity {
     }
     private void editPackName(ManagedGames.Game game, boolean duplicate, boolean saveSelection) {
         if (game == null) return;
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String original = currentPack(game);
+        String original = currentPack(game);
         if (!duplicate && original.isEmpty()) { showGames("The default pack cannot be renamed."); return; }
-        String sourceMods = prefs.getString(modPreference(game), "");
+        String sourceMods = packStore.encodedMods(game.hash, original);
         EditText input = new EditText(this); input.setSingleLine(true);
         input.setText(saveSelection && original.isEmpty() ? game.wad.getName() + " pack" : currentPackName(game) + (duplicate ? " copy" : ""));
         new AlertDialog.Builder(this).setTitle(saveSelection ? "Save as Game Pack" : duplicate ? "Duplicate pack" : "Rename pack").setView(input).setNegativeButton("Cancel", null)
@@ -2599,9 +2590,7 @@ public final class LauncherActivity extends Activity {
             long started = data == null ? 0 : data.getLongExtra("pack_start_ms", 0);
             boolean validPlay = result == RESULT_OK && playedBase != null && playedBase.matches("[0-9a-f]{64}") &&
                 started > 0 && started <= System.currentTimeMillis();
-            boolean validPack = validPlay && GamePackLibrary.validId(playedPack) &&
-                ModSelection.decode(getPreferences(MODE_PRIVATE).getString("pack.ids." + playedBase, "")).contains(playedPack);
-            if (validPack) getPreferences(MODE_PRIVATE).edit().putLong("pack.last_played." + playedBase + "." + playedPack, started).apply();
+            boolean validPack = validPlay && packStore.recordPlayed(playedBase, playedPack, started);
             if (validPlay) background.execute(() -> {
                 try {
                     libraryRepository.recordPlayed(playedBase, started);
