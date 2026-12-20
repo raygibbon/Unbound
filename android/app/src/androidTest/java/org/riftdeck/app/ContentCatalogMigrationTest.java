@@ -92,6 +92,17 @@ public final class ContentCatalogMigrationTest {
             assertEquals(2, count(db, "canonical"));
             assertEquals("mods", scalar(db, "SELECT category FROM inventory_classifications"));
             assertEquals(0, count(db, "managed_files"));
+            String id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+            migrated.setFavourite(id, true);
+            migrated.setTags(id, java.util.Arrays.asList("co-op", "classic"));
+            migrated.recordPlayed(id, 200L);
+            migrated.recordPlayed(id, 100L);
+            ContentCatalog.UserMetadata metadata = migrated.userMetadata().get(id);
+            assertTrue(metadata.favourite);
+            assertEquals(200L, metadata.lastPlayed);
+            assertEquals(java.util.Arrays.asList("co-op", "classic"), metadata.tags);
+            migrated.setTags(id, java.util.Collections.singletonList("updated"));
+            assertEquals(java.util.Collections.singletonList("updated"), migrated.userMetadata().get(id).tags);
             assertTrue(backup7.isFile());
             SQLiteDatabase backup = SQLiteDatabase.openDatabase(backup7.getPath(), null, SQLiteDatabase.OPEN_READONLY);
             try { assertEquals(7, backup.getVersion()); assertEquals(2, count(backup, "canonical")); }
