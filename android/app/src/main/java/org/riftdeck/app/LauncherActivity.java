@@ -582,22 +582,14 @@ public final class LauncherActivity extends Activity {
     }
     private void registerFiles(ArrayList<Uri> uris, String category) {
         cancelImport.set(false);
-        scanCancel = new android.os.CancellationSignal();
+        final android.os.CancellationSignal cancellation = new android.os.CancellationSignal();
+        scanCancel = cancellation;
         busy = true; showGames("Registering files…");
         background.execute(() -> {
-            int count = 0; ArrayList<String> errors = new ArrayList<>();
-            for (Uri uri : uris) {
-                if (cancelImport.get()) break;
-                try {
-                    libraryRepository.registerDocument(uri, category, null, scanCancel); count++;
-                } catch (Exception e) {
-                    if (!cancelImport.get()) errors.add(message(e));
-                    break;
-                }
-            }
-            String result = cancelImport.get() ? "Registration cancelled; completed references were retained." :
-                "Registered and fingerprinted " + count + " file(s)." +
-                    (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
+            LibraryRepository.RegistrationReport report = libraryRepository.registerDocuments(uris, category, cancellation);
+            String result = report.cancelled ? "Registration cancelled; completed references were retained." :
+                "Registered and fingerprinted " + report.registered + " file(s)." +
+                    (report.errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", report.errors));
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(result); } });
         });
     }

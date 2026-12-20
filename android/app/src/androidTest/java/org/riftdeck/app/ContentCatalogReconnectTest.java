@@ -69,6 +69,9 @@ public final class ContentCatalogReconnectTest {
             LibraryRepository.ScanReport report = repo.scanFolders(java.util.Collections.emptyList(), cancelled, (dirs, files) -> { });
             assertTrue(report.cancelled);
             assertTrue(report.errors.isEmpty());
+            LibraryRepository.RegistrationReport registration = repo.registerDocuments(
+                java.util.Collections.singletonList(Uri.parse("content://unavailable/document")), ContentCatalog.GAMES, cancelled);
+            assertTrue(registration.cancelled); assertEquals(0, registration.registered); assertTrue(registration.errors.isEmpty());
             Thread.currentThread().interrupt();
             try {
                 report = repo.scanFolders(java.util.Collections.emptyList(), new android.os.CancellationSignal(), (dirs, files) -> { });

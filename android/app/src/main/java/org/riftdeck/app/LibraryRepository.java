@@ -19,6 +19,10 @@ final class LibraryRepository {
         final ArrayList<StorageItem> items = new ArrayList<>();
         long totalBytes, usableBytes, usedBytes;
     }
+    static final class RegistrationReport {
+        int registered; boolean cancelled;
+        final ArrayList<String> errors = new ArrayList<>();
+    }
     static final class ScanReport {
         int added, updated, relocated, duplicates, missing, inaccessible, availableIndividuals;
         boolean cancelled;
@@ -90,6 +94,18 @@ final class LibraryRepository {
         }
         File root = launchContent.getParentFile();
         if (root != null) { report.totalBytes = root.getTotalSpace(); report.usableBytes = root.getUsableSpace(); }
+        return report;
+    }
+    RegistrationReport registerDocuments(java.util.List<Uri> uris, String category, android.os.CancellationSignal cancellation) {
+        RegistrationReport report = new RegistrationReport();
+        for (Uri uri : uris) {
+            if (cancellation.isCanceled() || Thread.currentThread().isInterrupted()) break;
+            try { registerDocument(uri, category, null, cancellation); report.registered++; }
+            catch (Exception e) {
+                if (!cancellation.isCanceled() && !Thread.currentThread().isInterrupted()) report.errors.add(uri + ": " + errorMessage(e));
+            }
+        }
+        report.cancelled = cancellation.isCanceled() || Thread.currentThread().isInterrupted();
         return report;
     }
     void registerDocument(Uri uri, String category, String expectedId, android.os.CancellationSignal cancellation) throws java.io.IOException {
