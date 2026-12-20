@@ -26,6 +26,12 @@ typedef struct { float x, y, r; } RiftTouchCircle;
 
 typedef struct { float fwd, side, mag; int digital; } RiftTouchStick;
 
+/* Zero disables vertical touch aim without affecting horizontal or controller input. */
+static inline float RiftTouchVerticalScale(float value)
+{
+    return value < 0.0f ? 0.0f : value > 4.0f ? 4.0f : value;
+}
+
 /* Keep subpixel motion per finger so slow swipes are not lost to rounding. */
 static int RiftTouchAimDelta(float delta, float *remainder)
 {

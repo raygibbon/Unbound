@@ -9,6 +9,10 @@ static int closef(float a, float b) { return fabsf(a - b) < 1e-4f; }
 
 int main(void)
 {
+    assert(closef(RiftTouchVerticalScale(0), 0));
+    assert(closef(RiftTouchVerticalScale(-1), 0));
+    assert(closef(RiftTouchVerticalScale(1), 1));
+    assert(closef(RiftTouchVerticalScale(5), 4));
     /* Fine movements in either direction accumulate without directional bias. */
     float remainder = 0.0f;
     int total = 0;

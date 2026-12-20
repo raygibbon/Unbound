@@ -740,7 +740,7 @@ static void SwipeAim(Finger &finger, float dnx, float dny)
 	if (g_menuMode) return;
 	float sens = Clampf(touch_sensitivity, 0.05f, 8.0f);
 	float dx = dnx * AIM_REFERENCE * sens;
-	float dy = dny * AIM_REFERENCE * sens * Clampf(touch_aim_vertical, 0.05f, 4.0f) * (touch_aim_invert_vertical ? -1.0f : 1.0f);
+	float dy = dny * AIM_REFERENCE * sens * RiftTouchVerticalScale(touch_aim_vertical) * (touch_aim_invert_vertical ? -1.0f : 1.0f);
 	int ix = RiftTouchAimDelta(dx, &finger.aimRemainderX);
 	int iy = RiftTouchAimDelta(dy, &finger.aimRemainderY);
 	if (ix || iy) PostMouseMove(ix, iy);
@@ -1101,7 +1101,7 @@ void AddAxes(float *axes)
 		axes[AXIS_CODE_PAD_LTHUMB_LEFT] += strafeAxis < 0.0f ? -strafeAxis : 0.0f;
 		axes[AXIS_CODE_PAD_RTHUMB_RIGHT] += yaw > 0.f ? yaw : 0.f;
 		axes[AXIS_CODE_PAD_RTHUMB_LEFT] += yaw < 0.f ? -yaw : 0.f;
-		float pitch = Clampf(-camera.fwd * Clampf(touch_aim_vertical, 0.05f, 4.f) * (touch_aim_invert_vertical ? -1.f : 1.f), -1.f, 1.f);
+		float pitch = Clampf(-camera.fwd * RiftTouchVerticalScale(touch_aim_vertical) * (touch_aim_invert_vertical ? -1.f : 1.f), -1.f, 1.f);
 		axes[AXIS_CODE_PAD_RTHUMB_DOWN] += pitch > 0.f ? pitch : 0.f;
 		axes[AXIS_CODE_PAD_RTHUMB_UP] += pitch < 0.f ? -pitch : 0.f;
 	} else {
@@ -1112,7 +1112,7 @@ void AddAxes(float *axes)
 		if (touch_aim_scheme == 0) {
 			RiftTouchStick camera = RiftTouchStickClean(g_cameraX, g_cameraY, Clampf(touch_deadzone, 0.0f, 0.85f), STICK_DIGITAL);
 			float yaw = Clampf(camera.side * Clampf(touch_turn_speed, 0.05f, 4.f), -1.f, 1.f);
-			float pitch = Clampf(-camera.fwd * Clampf(touch_aim_vertical, 0.05f, 4.f) * (touch_aim_invert_vertical ? -1.f : 1.f), -1.f, 1.f);
+			float pitch = Clampf(-camera.fwd * RiftTouchVerticalScale(touch_aim_vertical) * (touch_aim_invert_vertical ? -1.f : 1.f), -1.f, 1.f);
 			axes[AXIS_CODE_PAD_RTHUMB_RIGHT] += yaw > 0.f ? yaw : 0.f;
 			axes[AXIS_CODE_PAD_RTHUMB_LEFT] += yaw < 0.f ? -yaw : 0.f;
 			axes[AXIS_CODE_PAD_RTHUMB_DOWN] += pitch > 0.f ? pitch : 0.f;

@@ -1058,6 +1058,8 @@ public final class LauncherActivity extends Activity {
         SeekBar size = settingSlider(panel, "Control size", 50, 200, prefs.getInt("touch.size", 100));
         SeekBar sensitivity = settingSlider(panel, "Aim sensitivity", 5, 400, prefs.getInt("touch.sensitivity", 100));
         SeekBar aimVertical = settingSlider(panel, "Vertical aim relative to horizontal", 5, 400, prefs.getInt("touch.aim_vertical", 100));
+        android.widget.CheckBox verticalAim = new android.widget.CheckBox(this); verticalAim.setText("Enable vertical aiming");
+        verticalAim.setChecked(prefs.getBoolean("touch.vertical_aim_enabled", true)); panel.addView(verticalAim);
         SeekBar aimStart = settingSlider(panel, "Swipe area starts from left", 0, 100, prefs.getInt("touch.aim_start", 45));
         android.widget.CheckBox invertVertical = new android.widget.CheckBox(this); invertVertical.setText("Invert vertical swipe");
         invertVertical.setChecked(prefs.getBoolean("touch.invert_vertical", false)); panel.addView(invertVertical);
@@ -1095,7 +1097,7 @@ public final class LauncherActivity extends Activity {
             .setPositiveButton("Save", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
                 .putInt("touch.opacity", opacity.getProgress() + 5).putInt("touch.size", size.getProgress() + 50)
                 .putInt("touch.sensitivity", sensitivity.getProgress() + 5)
-                .putInt("touch.aim_vertical", aimVertical.getProgress() + 5).putBoolean("touch.invert_vertical", invertVertical.isChecked())
+                .putInt("touch.aim_vertical", aimVertical.getProgress() + 5).putBoolean("touch.vertical_aim_enabled", verticalAim.isChecked()).putBoolean("touch.invert_vertical", invertVertical.isChecked())
                 .putInt("touch.aim_start", aimStart.getProgress())
                 .putBoolean("touch.floating", floating.isChecked()).putBoolean("touch.debug", debugInput.isChecked())
                 .putInt("touch.turn_speed", turnSpeed.getProgress() + 5).putInt("touch.deadzone", deadzone.getProgress())
@@ -1107,7 +1109,7 @@ public final class LauncherActivity extends Activity {
                 .putInt("touch.visibility", visibility.getSelectedItemPosition()).apply())
             .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean("touch.configured", true)
                 .putInt("touch.opacity", 35).putInt("touch.size", 100).putInt("touch.sensitivity", 100)
-                .putInt("touch.aim_vertical", 100).putBoolean("touch.invert_vertical", false).putBoolean("touch.floating", false).putBoolean("touch.debug", false)
+                .putInt("touch.aim_vertical", 100).putBoolean("touch.vertical_aim_enabled", true).putBoolean("touch.invert_vertical", false).putBoolean("touch.floating", false).putBoolean("touch.debug", false)
                 .putInt("touch.aim_start", 45)
                 .putInt("touch.turn_speed", 100).putInt("touch.deadzone", 15).putInt("touch.mode", 0).putInt("touch.aim_scheme",0)
                 .putBoolean("touch.swap_strafe_aim", false)
@@ -1227,7 +1229,7 @@ public final class LauncherActivity extends Activity {
                 prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0),
                 prefs.getInt("touch.mode", 0), prefs.getInt("touch.turn_speed", 100), prefs.getInt("touch.deadzone", 15),
                 prefs.getInt("touch.move_sensitivity", 100), prefs.getInt("touch.run_on", 80), prefs.getInt("touch.run_off", 72),
-                prefs.getBoolean("touch.floating", false), prefs.getInt("touch.aim_vertical", 100), prefs.getBoolean("touch.invert_vertical", false),
+                prefs.getBoolean("touch.floating", false), prefs.getBoolean("touch.vertical_aim_enabled", true) ? prefs.getInt("touch.aim_vertical", 100) : 0, prefs.getBoolean("touch.invert_vertical", false),
                 prefs.getInt("touch.aim_start", 45), prefs.getBoolean("touch.swap_strafe_aim", false)));
         java.util.Collections.addAll(args, loadTouchLayout(prefs).arguments());
         java.util.Collections.addAll(args, loadMenuLayout(menuPrefs).menuArguments());

@@ -9,6 +9,8 @@ public final class TouchOptionsTest {
         if (!"false".equals(defaults[defaults.length - 1]) || !"+touch_swap_strafe_aim".equals(defaults[defaults.length - 2]))
             throw new AssertionError("swap default");
         if (!Arrays.equals(actual, expected)) throw new AssertionError(Arrays.toString(actual));
+        String[] noPitch = TouchOptions.arguments(35, 100, 100, 0, 0, 100, 15, 100, 80, 72, false, 0, false, 45);
+        if (!"+touch_aim_vertical".equals(noPitch[22]) || !"0.0".equals(noPitch[23])) throw new AssertionError("vertical aim disabled");
         System.out.println("PASS: bounded touch settings and tokenized arguments");
     }
 }

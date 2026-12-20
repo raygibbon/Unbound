@@ -18,7 +18,7 @@ final class TouchOptions {
             "+touch_run_on", Float.toString(clamp(runOn, 1, 100) / 100f),
             "+touch_run_off", Float.toString(clamp(runOff, 0, clamp(runOn, 1, 100)) / 100f),
             "+touch_floating", floating ? "true" : "false",
-            "+touch_aim_vertical", Float.toString(clamp(aimVertical, 5, 400) / 100f),
+            "+touch_aim_vertical", Float.toString(clamp(aimVertical, 0, 400) / 100f),
             "+touch_aim_invert_vertical", invertVertical ? "true" : "false",
             "+touch_aim_start", Float.toString(clamp(aimStart, 0, 100) / 100f),
             "+touch_swap_strafe_aim", swapStrafeAim ? "true" : "false"};
