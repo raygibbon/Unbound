@@ -71,9 +71,9 @@ public final class LauncherActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         theme = new UnboundTheme(this); overrides = new ArtworkOverrides(this); catalog = new ContentCatalog(this);
-        libraryRepository = new LibraryRepository(catalog, library(), modLibrary(), new File(getFilesDir(), "launch-content"));
-        enginePreparation = new EnginePreparation(this, catalog, libraryRepository);
         packStore = new GamePackStore(getPreferences(MODE_PRIVATE));
+        libraryRepository = new LibraryRepository(catalog, library(), modLibrary(), new File(getFilesDir(), "launch-content"), packStore);
+        enginePreparation = new EnginePreparation(this, catalog, libraryRepository);
         profileConfig = new ProfileConfigStore(getPreferences(MODE_PRIVATE));
         controllerConfig = new ControllerConfigStore(this, getPreferences(MODE_PRIVATE), getLocalClassName());
         if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
@@ -262,12 +262,11 @@ public final class LauncherActivity extends Activity {
                 android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 46); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
             }
             if (GamePackLibrary.shown(libraryFilter, true)) {
-                java.util.Map<String, ?> prefs = getPreferences(MODE_PRIVATE).getAll();
                 ArrayList<GamePackLibrary.Pack> visiblePacks = new ArrayList<>();
                 HashMap<String, TextView> packStatuses = new HashMap<>();
                 java.util.HashSet<String> knownBases = new java.util.HashSet<>();
                 for (ManagedGames.Game game : games) knownBases.add(game.hash);
-                for (ManagedGames.Game game : games) for (GamePackLibrary.Pack pack : GamePackLibrary.forBase(game.hash, prefs)) {
+                for (ManagedGames.Game game : games) for (GamePackLibrary.Pack pack : libraryRepository.packsIfReady(game.hash)) {
                     if (libraryFilter == 3 && !libraryRepository.favourite(pack.id)) continue;
                     if (libraryFilter == 4 && libraryRepository.lastPlayed(pack.id) == 0) continue;
                     LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
@@ -287,9 +286,9 @@ public final class LauncherActivity extends Activity {
                     card.setOnLongClickListener(v -> { if (!busy) { selectPack(game, pack.id); packActions(game, pack.id); } return true; });
                     android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 62); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
                 }
-                for (String base : GamePackLibrary.baseIds(prefs)) {
+                for (String base : libraryRepository.packBaseIdsIfReady()) {
                     if (knownBases.contains(base)) continue;
-                    for (GamePackLibrary.Pack pack : GamePackLibrary.forBase(base, prefs)) {
+                    for (GamePackLibrary.Pack pack : libraryRepository.packsIfReady(base)) {
                         if (libraryFilter == 3 && !libraryRepository.favourite(pack.id)) continue;
                         if (libraryFilter == 4 && libraryRepository.lastPlayed(pack.id) == 0) continue;
                         LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
@@ -372,10 +371,12 @@ public final class LauncherActivity extends Activity {
             if (game == null) panel.addView(label("Choose a base game to manage its packs.", 14));
             else {
                 panel.addView(label("Packs for " + overrides.name("game", game.hash, game.wad.getName()), 14));
-                android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
-                ArrayList<String> packs = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); packs.add(0, "");
-                for (String id : packs) {
-                    String packName = id.isEmpty() ? "Default" : prefs.getString("pack.name." + game.hash + "." + id, "Unnamed pack");
+                ArrayList<GamePackLibrary.Pack> packs = libraryRepository.packsIfReady(game.hash);
+                ArrayList<String> ids = new ArrayList<>(); ids.add("");
+                HashMap<String, String> names = new HashMap<>();
+                for (GamePackLibrary.Pack pack : packs) { ids.add(pack.id); names.put(pack.id, pack.name); }
+                for (String id : ids) {
+                    String packName = id.isEmpty() ? "Default" : names.get(id);
                     Button select = new Button(this); select.setText(packName); addButton(panel, select); select.setSelected(id.equals(currentPack(game)));
                     select.setOnClickListener(v -> { if (!packStore.select(game.hash, id, false)) return; selectedPackId = id.isEmpty() ? null : id; showGames("Selected pack: " + packName); showSection(2); });
                     select.setOnLongClickListener(v -> { managePacks(); return true; });
@@ -517,8 +518,7 @@ public final class LauncherActivity extends Activity {
     private void refresh(String text, Runnable afterRefresh) {
         final long generation = ++libraryRefreshGeneration;
         final String selectedAtStart = selectedId;
-        final java.util.Map<String, ?> packPreferences = getPreferences(MODE_PRIVATE).getAll();
-        final java.util.HashSet<String> preserve = new java.util.HashSet<>(GamePackLibrary.baseIds(packPreferences));
+        final java.util.HashSet<String> preserve = new java.util.HashSet<>();
         if (selectedAtStart != null) preserve.add(selectedAtStart);
         libraryRepository.invalidate();
         libraryLoading = true;
@@ -527,10 +527,7 @@ public final class LauncherActivity extends Activity {
             LibraryRepository.Snapshot snapshot = null;
             String error = null;
             try {
-                for (String base : GamePackLibrary.baseIds(packPreferences)) for (GamePackLibrary.Pack pack : GamePackLibrary.forBase(base, packPreferences)) {
-                    Object previous = packPreferences.get("pack.last_played." + base + "." + pack.id);
-                    if (previous instanceof Long && (Long) previous > 0) libraryRepository.recordPlayed(pack.id, (Long) previous);
-                }
+                preserve.addAll(libraryRepository.packBaseIds());
                 snapshot = libraryRepository.games(preserve);
             }
             catch (RuntimeException e) { error = message(e); }
@@ -603,10 +600,12 @@ public final class LauncherActivity extends Activity {
             int slash = id.indexOf('/');
             if (slash > 0) preserve.add(id.substring(0, slash));
         }
-        return libraryRepository.mods(preserve, false);
+        return android.os.Looper.myLooper() == android.os.Looper.getMainLooper() ?
+            libraryRepository.modsIfReady(preserve, false) : libraryRepository.mods(preserve, false);
     }
     private ArrayList<ManagedGames.Game> visibleMods() {
-        return libraryRepository.mods(java.util.Collections.emptySet(), true);
+        return android.os.Looper.myLooper() == android.os.Looper.getMainLooper() ?
+            libraryRepository.modsIfReady(java.util.Collections.emptySet(), true) : libraryRepository.mods(java.util.Collections.emptySet(), true);
     }
     private void showStorageManagement() {
         if (busy) return;
@@ -891,7 +890,7 @@ public final class LauncherActivity extends Activity {
     }
 
     private void confirmExclusion(String category, String id) {
-        int packReferences = GamePackLibrary.referenceCount(getPreferences(MODE_PRIVATE).getAll(), id, ContentCatalog.GAMES.equals(category));
+        int packReferences = libraryRepository.packReferenceCount(id, ContentCatalog.GAMES.equals(category));
         new AlertDialog.Builder(this).setTitle("Delete from Inventory?")
             .setMessage("Hide this entry from the inventory? The original file and its references will be retained. You can restore it later." +
                 (packReferences > 0 ? " " + packReferences + " Game Pack(s) reference this content and remain available." : ""))
@@ -1380,7 +1379,7 @@ public final class LauncherActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Delete pack?").setMessage("Delete " + currentPackName(game) + "? Shared files and saves will be retained.")
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (confirm, ignored) -> {
                 packStore.remove(game.hash, id);
-                selectedPackId = null; showGames("Pack removed. Shared files and existing saves were retained."); showSection(currentSection);
+                selectedPackId = null; refresh("Pack removed. Shared files and existing saves were retained.");
             }).show();
     }
     private ManagedGames.Game selectedGame() {
@@ -1623,9 +1622,10 @@ public final class LauncherActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Packs for " + game.wad.getName())
             .setItems(new String[]{"Choose pack", "Create pack", "Delete current pack", "Import manifest", "Export manifest", "Rename current pack", "Duplicate current pack"}, (dialog, action) -> {
                 if (action == 0) {
-                    ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, ""));
-                    CharSequence[] names = new CharSequence[ids.size() + 1]; names[0] = "Default";
-                    for (int i = 0; i < ids.size(); i++) names[i + 1] = prefs.getString("pack.name." + game.hash + "." + ids.get(i), "Unnamed pack");
+                    ArrayList<GamePackLibrary.Pack> packs = libraryRepository.packsIfReady(game.hash);
+                    ArrayList<String> ids = new ArrayList<>();
+                    CharSequence[] names = new CharSequence[packs.size() + 1]; names[0] = "Default";
+                    for (int i = 0; i < packs.size(); i++) { ids.add(packs.get(i).id); names[i + 1] = packs.get(i).name; }
                     new AlertDialog.Builder(this).setTitle("Choose pack").setItems(names, (pick, which) -> {
                         String selectedPack = which == 0 ? "" : ids.get(which - 1);
                         if (!packStore.select(game.hash, selectedPack, false)) return;
@@ -1643,7 +1643,7 @@ public final class LauncherActivity extends Activity {
                             String id = UUID.randomUUID().toString();
                             packStore.create(game.hash, id, name, System.currentTimeMillis());
                             selectedPackId = id;
-                            showGames("Created pack: " + name + ". Select its mods to continue.");
+                            refresh("Created pack: " + name + ". Select its mods to continue.");
                         }).setNegativeButton("Cancel", null).show();
                 } else if (action == 2) {
                     String id = currentPack(game);
@@ -1700,7 +1700,7 @@ public final class LauncherActivity extends Activity {
                 packStore.renameOrDuplicate(game.hash, original, id, name, duplicate, sourceMods, System.currentTimeMillis());
                 selectedPackId = id;
                 showGames((duplicate ? "Copied mods, audio and frame cap; engine settings and saves remain separate: " : "Renamed pack: ") + name);
-                if (currentSection == 0 || currentSection == 2) showSection(currentSection);
+                refresh((duplicate ? "Copied pack: " : "Renamed pack: ") + name);
                 if (duplicate && !original.isEmpty()) background.execute(() -> {
                     String error = null;
                     try { overrides.copyPackArtwork(original, id); } catch (IOException e) { error = message(e); }
@@ -1768,6 +1768,7 @@ public final class LauncherActivity extends Activity {
     }
     private void saveModSelection(ManagedGames.Game game, ArrayList<String> chosen) {
         packStore.saveMods(game.hash, currentPack(game), chosen, System.currentTimeMillis());
+        refresh("Saved mod selection.");
     }
     private void selectMods() {
         ManagedGames.Game game = selectedGame();

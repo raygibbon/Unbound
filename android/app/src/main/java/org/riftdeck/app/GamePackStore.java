@@ -8,6 +8,7 @@ import java.util.List;
 final class GamePackStore {
     private final SharedPreferences prefs;
     GamePackStore(SharedPreferences prefs) { this.prefs = prefs; }
+    java.util.Map<String, ?> snapshot() { return prefs.getAll(); }
     String current(String base) {
         try {
             String id = prefs.getString("pack.current." + base, "");

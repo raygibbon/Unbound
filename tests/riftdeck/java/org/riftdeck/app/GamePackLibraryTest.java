@@ -37,8 +37,6 @@ public final class GamePackLibraryTest {
         if (!GamePackLibrary.baseIds(prefs).equals(java.util.Collections.singletonList(base)))
             throw new AssertionError("missing base enumeration accepted invalid identity");
         prefs.put("mods." + base + "." + a, "first/a.pk3\nsecond/b.pk3");
-        if (GamePackLibrary.referenceCount(prefs, base, true) != 1 || GamePackLibrary.referenceCount(prefs, "first", false) != 1 ||
-            GamePackLibrary.referenceCount(prefs, "fir", false) != 0) throw new AssertionError("incorrect pack reference count");
         System.out.println("PASS: existing pack records, order, filtering and save isolation");
     }
 }

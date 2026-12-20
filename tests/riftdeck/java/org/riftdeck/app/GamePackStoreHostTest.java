@@ -8,6 +8,7 @@ import java.util.Map;
 public final class GamePackStoreHostTest {
     private static final class MemoryPreferences implements SharedPreferences {
         final Map<String, Object> values = new HashMap<>();
+        public Map<String, ?> getAll() { return new HashMap<>(values); }
         public String getString(String key, String fallback) { return values.containsKey(key) ? (String) values.get(key) : fallback; }
         public int getInt(String key, int fallback) { return values.containsKey(key) ? (Integer) values.get(key) : fallback; }
         public boolean getBoolean(String key, boolean fallback) { return values.containsKey(key) ? (Boolean) values.get(key) : fallback; }
@@ -33,6 +34,9 @@ public final class GamePackStoreHostTest {
         if (profiles.arguments(base, first).length != 0) throw new AssertionError("unconfigured profile");
         store.create(base, first, "Original", 1);
         store.saveMods(base, first, Arrays.asList("b/second.pk3", "a/first.wad"), 2);
+        Map<String, ?> snapshot = store.snapshot();
+        if (!GamePackLibrary.forBase(base, snapshot).get(0).mods.equals(Arrays.asList("b/second.pk3", "a/first.wad")))
+            throw new AssertionError("pack snapshot lost mod order");
         profiles.save(base, first, 30, 60, 90, 1);
         store.renameOrDuplicate(base, first, copy, "Copy", true, prefs.getString(GamePackStore.modKey(base, first), ""), 3);
         if (!copy.equals(store.current(base))) throw new AssertionError("copy selection");

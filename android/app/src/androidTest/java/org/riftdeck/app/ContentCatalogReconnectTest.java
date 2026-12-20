@@ -56,8 +56,23 @@ public final class ContentCatalogReconnectTest {
         }
         ContentCatalog catalog = new ContentCatalog(context, name);
         try {
-            LibraryRepository repo = new LibraryRepository(catalog, games, mods, new File(root, "launch"));
+            String preferenceName = "pack-snapshot-" + UUID.randomUUID();
+            android.content.SharedPreferences prefs = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE);
+            GamePackStore packs = new GamePackStore(prefs);
+            String packId = "11111111-1111-1111-1111-111111111111";
+            packs.create(identity, packId, "Fixture pack", 100L);
+            packs.saveMods(identity, packId, Arrays.asList("first/a.pk3", "second/b.pk3"), 101L);
+            prefs.edit().putLong("pack.last_played." + identity + "." + packId, 100L).commit();
+            LibraryRepository repo = new LibraryRepository(catalog, games, mods, new File(root, "launch"), packs);
             assertEquals(identity, repo.games(java.util.Collections.emptySet()).visible.get(0).hash);
+            assertEquals(java.util.Collections.singletonList(identity), repo.packBaseIdsIfReady());
+            assertEquals(Arrays.asList("first/a.pk3", "second/b.pk3"), repo.packsIfReady(identity).get(0).mods);
+            assertEquals(100L, repo.lastPlayed(packId));
+            packs.renameOrDuplicate(identity, packId, packId, "Renamed", false, "", 102L);
+            repo.invalidate(); repo.games(java.util.Collections.emptySet());
+            assertEquals("Renamed", repo.packsIfReady(identity).get(0).name);
+            assertEquals(1, repo.packReferenceCount("first", false));
+            context.deleteSharedPreferences(preferenceName);
             repo.classify(java.util.Collections.singletonList(identity), ContentCatalog.MODS);
             repo.invalidate();
             assertTrue(repo.games(java.util.Collections.emptySet()).visible.isEmpty());

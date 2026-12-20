@@ -60,17 +60,6 @@ final class GamePackLibrary {
         java.util.Collections.sort(result);
         return result;
     }
-    static int referenceCount(Map<String, ?> values, String identity, boolean baseGame) {
-        int count = 0;
-        for (String base : baseIds(values)) for (Pack pack : forBase(base, values)) {
-            if (baseGame ? base.equals(identity) : referencesMod(pack, identity)) count++;
-        }
-        return count;
-    }
-    private static boolean referencesMod(Pack pack, String identity) {
-        for (String mod : pack.mods) if (mod.startsWith(identity + "/")) return true;
-        return false;
-    }
     static String packSaveNamespace(String base, List<String> mods, String id) {
         return ModSelection.packProfileId(base, mods, id);
     }
