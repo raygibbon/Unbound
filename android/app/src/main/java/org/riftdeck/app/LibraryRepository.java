@@ -18,6 +18,7 @@ final class LibraryRepository {
     private final ContentCatalog catalog;
     private final File games, mods, launchContent;
     private final SnapshotCache<Inventory> cache;
+    private final SnapshotCache<HashMap<String, ArrayList<GamePackLibrary.Pack>>> packCache;
     private final GamePackStore packStore;
     private static final class Inventory {
         final ArrayList<ManagedGames.Game> games, mods, documents;
@@ -29,15 +30,13 @@ final class LibraryRepository {
         final HashSet<String> excluded;
         final HashMap<String, Integer> locations;
         final HashMap<String, ContentCatalog.UserMetadata> metadata;
-        final HashMap<String, ArrayList<GamePackLibrary.Pack>> packs;
         Inventory(ArrayList<ManagedGames.Game> games, ArrayList<ManagedGames.Game> mods,
                   ArrayList<ManagedGames.Game> documents, ArrayList<ContentCatalog.Entry> entries,
                   ArrayList<Uri> folders, HashMap<String, String> classifications,
                   HashSet<String> excluded, HashMap<String, Integer> locations,
                   HashMap<String, ContentCatalog.UserMetadata> metadata, ArrayList<ContentCatalog.Folder> folderDetails,
-                  HashMap<String, ArrayList<String>> locationLists,
-                  HashMap<String, ArrayList<GamePackLibrary.Pack>> packs) {
-            this.games = games; this.mods = mods; this.documents = documents; this.entries = entries; this.packs = packs;
+                  HashMap<String, ArrayList<String>> locationLists) {
+            this.games = games; this.mods = mods; this.documents = documents; this.entries = entries;
             this.folders = folders; this.folderDetails = folderDetails; this.locationLists = locationLists; this.classifications = classifications; this.excluded = excluded; this.locations = locations; this.metadata = metadata;
         }
     }
@@ -47,13 +46,15 @@ final class LibraryRepository {
     LibraryRepository(ContentCatalog catalog, File games, File mods, File launchContent, GamePackStore packStore) {
         this.catalog = catalog; this.games = games; this.mods = mods; this.launchContent = launchContent; this.packStore = packStore;
         this.cache = new SnapshotCache<>(this::loadInventory);
+        this.packCache = new SnapshotCache<>(this::loadPacks);
     }
     static ManagedGames.Game localAwareReference(ContentCatalog.Entry entry, File root) {
         return new ManagedGames.Game(new File(entry.name), WadInfo.reference(entry.size),
             entry.id, entry.fingerprint, entry.uri, entry.available ||
                 PrivateContent.hasLocalCopy(root, entry.name, entry.fingerprint));
     }
-    void invalidate() { cache.invalidate(); }
+    void invalidate() { cache.invalidate(); packCache.invalidate(); }
+    void invalidatePacks() { packCache.invalidate(); }
     private Inventory loadInventory() {
         ArrayList<ManagedGames.Game> discoveredGames = ManagedGames.list(games);
         ArrayList<ManagedGames.Game> discoveredMods = ManagedGames.listMods(mods);
@@ -80,19 +81,25 @@ final class LibraryRepository {
             classifications.put(game.hash, catalog.classification(game.hash, null));
             for (String category : categories) if (catalog.isExcluded(category, game.hash)) excluded.add(category + ":" + game.hash);
         }
+        return new Inventory(localGames, localMods, documents, entries, catalog.folders(), classifications, excluded, locations, catalog.userMetadata(), catalog.folderDetails(), locationLists);
+    }
+    private HashMap<String, ArrayList<GamePackLibrary.Pack>> loadPacks() {
         HashMap<String, ArrayList<GamePackLibrary.Pack>> packs = new HashMap<>();
         if (packStore != null) {
             java.util.Map<String, ?> preferences = packStore.snapshot();
+            HashMap<String, ContentCatalog.UserMetadata> existing = catalog.userMetadata();
             for (String base : GamePackLibrary.baseIds(preferences)) {
                 ArrayList<GamePackLibrary.Pack> list = GamePackLibrary.forBase(base, preferences);
                 packs.put(base, list);
                 for (GamePackLibrary.Pack pack : list) {
                     Object previous = preferences.get("pack.last_played." + base + "." + pack.id);
-                    if (previous instanceof Long && (Long) previous > 0) catalog.recordPlayed(pack.id, (Long) previous);
+                    ContentCatalog.UserMetadata metadata = existing.get(pack.id);
+                    if (previous instanceof Long && (Long) previous > 0 && (metadata == null || metadata.lastPlayed < (Long) previous))
+                        catalog.recordPlayed(pack.id, (Long) previous);
                 }
             }
         }
-        return new Inventory(localGames, localMods, documents, entries, catalog.folders(), classifications, excluded, locations, catalog.userMetadata(), catalog.folderDetails(), locationLists, packs);
+        return packs;
     }
     ArrayList<ContentCatalog.Entry> entriesIfReady(String category) {
         ArrayList<ContentCatalog.Entry> result = new ArrayList<>(); Inventory loaded = cache.peek();
@@ -112,14 +119,14 @@ final class LibraryRepository {
     }
     ArrayList<Uri> foldersIfReady() { Inventory loaded = cache.peek(); return loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.folders); }
     ArrayList<String> packBaseIds() {
-        ArrayList<String> result = new ArrayList<>(cache.get().packs.keySet()); java.util.Collections.sort(result); return result;
+        ArrayList<String> result = new ArrayList<>(packCache.get().keySet()); java.util.Collections.sort(result); return result;
     }
     ArrayList<String> packBaseIdsIfReady() {
-        Inventory loaded = cache.peek(); ArrayList<String> result = loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.packs.keySet());
+        HashMap<String, ArrayList<GamePackLibrary.Pack>> loaded = packCache.peek(); ArrayList<String> result = loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.keySet());
         java.util.Collections.sort(result); return result;
     }
     ArrayList<GamePackLibrary.Pack> packsIfReady(String base) {
-        Inventory loaded = cache.peek(); ArrayList<GamePackLibrary.Pack> found = loaded == null ? null : loaded.packs.get(base);
+        HashMap<String, ArrayList<GamePackLibrary.Pack>> loaded = packCache.peek(); ArrayList<GamePackLibrary.Pack> found = loaded == null ? null : loaded.get(base);
         return found == null ? new ArrayList<>() : new ArrayList<>(found);
     }
     int packReferenceCount(String identity, boolean baseGame) {
@@ -172,6 +179,7 @@ final class LibraryRepository {
         return isExcluded(category, id) || !category.equals(classification(id, category));
     }
     Snapshot games(Set<String> preserve) {
+        packCache.get();
         ArrayList<ManagedGames.Game> inventory = inventory();
         ArrayList<ManagedGames.Game> candidates = LibrarySelection.availableGames(inventory);
         ArrayList<ManagedGames.Game> visible = LibrarySelection.deduplicateByFingerprint(

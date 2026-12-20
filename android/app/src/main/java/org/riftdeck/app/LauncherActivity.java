@@ -54,7 +54,7 @@ public final class LauncherActivity extends Activity {
     private boolean busy;
     private boolean gameStarting;
     private boolean libraryLoading;
-    private long libraryRefreshGeneration;
+    private long libraryRefreshGeneration, packRefreshGeneration;
     private ContentCatalog catalog;
     private LibraryRepository libraryRepository;
     private GamePackStore packStore;
@@ -517,6 +517,7 @@ public final class LauncherActivity extends Activity {
     private void refresh(String text) { refresh(text, null); }
     private void refresh(String text, Runnable afterRefresh) {
         final long generation = ++libraryRefreshGeneration;
+        ++packRefreshGeneration;
         final String selectedAtStart = selectedId;
         final java.util.HashSet<String> preserve = new java.util.HashSet<>();
         if (selectedAtStart != null) preserve.add(selectedAtStart);
@@ -546,6 +547,20 @@ public final class LauncherActivity extends Activity {
                 showGames(text);
                 if (contentPanel != null) showSection(currentSection);
                 if (afterRefresh != null) afterRefresh.run();
+            });
+        });
+    }
+    private void refreshPacks(String text) {
+        final long generation = ++packRefreshGeneration;
+        libraryRepository.invalidatePacks();
+        background.execute(() -> {
+            String error = null;
+            try { libraryRepository.packBaseIds(); } catch (RuntimeException e) { error = message(e); }
+            String failure = error;
+            runOnUiThread(() -> {
+                if (isDestroyed() || generation != packRefreshGeneration) return;
+                showGames(failure == null ? text : "Cannot refresh packs: " + failure);
+                if (contentPanel != null) showSection(currentSection);
             });
         });
     }
@@ -1379,7 +1394,7 @@ public final class LauncherActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Delete pack?").setMessage("Delete " + currentPackName(game) + "? Shared files and saves will be retained.")
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (confirm, ignored) -> {
                 packStore.remove(game.hash, id);
-                selectedPackId = null; refresh("Pack removed. Shared files and existing saves were retained.");
+                selectedPackId = null; refreshPacks("Pack removed. Shared files and existing saves were retained.");
             }).show();
     }
     private ManagedGames.Game selectedGame() {
@@ -1643,7 +1658,7 @@ public final class LauncherActivity extends Activity {
                             String id = UUID.randomUUID().toString();
                             packStore.create(game.hash, id, name, System.currentTimeMillis());
                             selectedPackId = id;
-                            refresh("Created pack: " + name + ". Select its mods to continue.");
+                            refreshPacks("Created pack: " + name + ". Select its mods to continue.");
                         }).setNegativeButton("Cancel", null).show();
                 } else if (action == 2) {
                     String id = currentPack(game);
@@ -1700,7 +1715,7 @@ public final class LauncherActivity extends Activity {
                 packStore.renameOrDuplicate(game.hash, original, id, name, duplicate, sourceMods, System.currentTimeMillis());
                 selectedPackId = id;
                 showGames((duplicate ? "Copied mods, audio and frame cap; engine settings and saves remain separate: " : "Renamed pack: ") + name);
-                refresh((duplicate ? "Copied pack: " : "Renamed pack: ") + name);
+                refreshPacks((duplicate ? "Copied pack: " : "Renamed pack: ") + name);
                 if (duplicate && !original.isEmpty()) background.execute(() -> {
                     String error = null;
                     try { overrides.copyPackArtwork(original, id); } catch (IOException e) { error = message(e); }
@@ -1768,7 +1783,7 @@ public final class LauncherActivity extends Activity {
     }
     private void saveModSelection(ManagedGames.Game game, ArrayList<String> chosen) {
         packStore.saveMods(game.hash, currentPack(game), chosen, System.currentTimeMillis());
-        refresh("Saved mod selection.");
+        refreshPacks("Saved mod selection.");
     }
     private void selectMods() {
         ManagedGames.Game game = selectedGame();
