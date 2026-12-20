@@ -302,6 +302,6 @@ final class LibraryRepository {
     private ArrayList<ManagedGames.Game> mods(Inventory loaded, Set<String> preserve, boolean visibleOnly) {
         ArrayList<ManagedGames.Game> candidates = LibrarySelection.availableGames(inventory(loaded, true));
         if (visibleOnly) candidates = LibrarySelection.visibleGames(candidates, id -> hidden(loaded, ContentCatalog.MODS, id));
-        return LibrarySelection.deduplicateByFingerprint(candidates, preserve);
+        return LibrarySelection.deduplicateMods(candidates, preserve);
     }
 }

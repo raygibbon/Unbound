@@ -17,6 +17,16 @@ public final class LibrarySelectionTest {
                 finally { Thread.interrupted(); }
             } finally { if (!file.delete()) throw new AssertionError("fixture cleanup failed"); }
         } catch (java.io.IOException e) { throw new AssertionError(e); }
+        ManagedGames.Game modOne = new ManagedGames.Game(new java.io.File("one.pk3"), WadInfo.reference(1), "same-id", "fingerprint", "content://one", true);
+        ManagedGames.Game modTwo = new ManagedGames.Game(new java.io.File("two.pk3"), WadInfo.reference(1), "same-id", "fingerprint", "content://two", true);
+        ManagedGames.Game modAlias = new ManagedGames.Game(new java.io.File("alias.pk3"), WadInfo.reference(1), "alias-id", "fingerprint", "content://alias", true);
+        java.util.ArrayList<ManagedGames.Game> mods = new java.util.ArrayList<>(java.util.Arrays.asList(modOne, modTwo, modAlias));
+        java.util.HashSet<String> preservedMods = new java.util.HashSet<>(java.util.Arrays.asList("same-id", "alias-id"));
+        java.util.ArrayList<ManagedGames.Game> keptMods = LibrarySelection.deduplicateMods(mods, preservedMods);
+        if (keptMods.size() != 3 || !keptMods.contains(modOne) || !keptMods.contains(modTwo) || !keptMods.contains(modAlias))
+            throw new AssertionError("selected mod identity lost during fingerprint deduplication");
+        if (LibrarySelection.deduplicateMods(mods, java.util.Collections.emptySet()).size() != 1)
+            throw new AssertionError("unselected duplicate mods were not deduplicated");
         ManagedGames.Game later = new ManagedGames.Game(new java.io.File("same.wad"), WadInfo.stored("Same", 1, false), "b");
         ManagedGames.Game earlier = new ManagedGames.Game(new java.io.File("same.wad"), WadInfo.stored("Same", 1, false), "a");
         java.util.ArrayList<ManagedGames.Game> tied = new java.util.ArrayList<>(java.util.Arrays.asList(later, earlier));

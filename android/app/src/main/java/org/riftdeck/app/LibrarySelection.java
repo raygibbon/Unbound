@@ -46,6 +46,17 @@ final class LibrarySelection {
         }
         return result;
     }
+    /** Preserve every explicitly referenced mod, even when content fingerprints coincide. */
+    static ArrayList<ManagedGames.Game> deduplicateMods(ArrayList<ManagedGames.Game> source, java.util.Set<String> preserveIds) {
+        ArrayList<ManagedGames.Game> result = deduplicateByFingerprint(source, preserveIds);
+        java.util.HashSet<String> present = new java.util.HashSet<>();
+        for (ManagedGames.Game mod : result) present.add(mod.hash + "/" + mod.wad.getName());
+        for (ManagedGames.Game mod : source) {
+            String id = mod.hash + "/" + mod.wad.getName();
+            if ((preserveIds.contains(mod.hash) || preserveIds.contains(id)) && present.add(id)) result.add(mod);
+        }
+        return result;
+    }
     static boolean showModCandidate(boolean excluded, boolean alreadyAssigned) {
         return !excluded || alreadyAssigned;
     }
