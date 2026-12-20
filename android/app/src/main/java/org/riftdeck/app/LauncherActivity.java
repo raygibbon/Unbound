@@ -514,14 +514,16 @@ public final class LauncherActivity extends Activity {
         if (detailsArtwork != null) detailsArtwork.setImageDrawable(selectedPackId != null ? packArtwork(game, selectedPackId) : contentArtwork("game", game, coverName(game)));
         if (packActionsButton != null) packActionsButton.setVisibility(selectedPackId == null ? android.view.View.GONE : android.view.View.VISIBLE);
     }
-    private void refresh(String text) { refresh(text, null); }
-    private void refresh(String text, Runnable afterRefresh) {
+    private void refresh(String text) { refresh(text, null, true); }
+    private void refresh(String text, Runnable afterRefresh) { refresh(text, afterRefresh, true); }
+    private void refreshCatalogue(String text) { refresh(text, null, false); }
+    private void refresh(String text, Runnable afterRefresh, boolean rescanManaged) {
         final long generation = ++libraryRefreshGeneration;
         ++packRefreshGeneration;
         final String selectedAtStart = selectedId;
         final java.util.HashSet<String> preserve = new java.util.HashSet<>();
         if (selectedAtStart != null) preserve.add(selectedAtStart);
-        libraryRepository.invalidate();
+        if (rescanManaged) libraryRepository.invalidate(); else libraryRepository.invalidateCatalogue();
         libraryLoading = true;
         showGames(text);
         background.execute(() -> {
@@ -536,7 +538,7 @@ public final class LauncherActivity extends Activity {
             final String failure = error;
             runOnUiThread(() -> {
                 if (isDestroyed() || generation != libraryRefreshGeneration) return;
-                if (!java.util.Objects.equals(selectedAtStart, selectedId)) { refresh(text, afterRefresh); return; }
+                if (!java.util.Objects.equals(selectedAtStart, selectedId)) { refresh(text, afterRefresh, rescanManaged); return; }
                 libraryLoading = false;
                 if (failure != null) { showGames("Cannot refresh library: " + failure); return; }
                 libraryGames.clear(); libraryGames.addAll(loaded.visible);
@@ -877,7 +879,7 @@ public final class LauncherActivity extends Activity {
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 busy = false;
-                refresh(failure == null ? success : "Cannot update inventory: " + failure);
+                refreshCatalogue(failure == null ? success : "Cannot update inventory: " + failure);
             });
         });
     }
@@ -2006,7 +2008,7 @@ public final class LauncherActivity extends Activity {
                 try {
                     libraryRepository.recordPlayed(playedBase, started);
                     if (validPack) libraryRepository.recordPlayed(playedPack, started);
-                    runOnUiThread(() -> { if (!isDestroyed()) refresh("Game closed. You can select a game to play again."); });
+                    runOnUiThread(() -> { if (!isDestroyed()) refreshCatalogue("Game closed. You can select a game to play again."); });
                 } catch (RuntimeException e) {
                     String failure = message(e);
                     runOnUiThread(() -> { if (!isDestroyed()) showGames("Could not save play history: " + failure); });

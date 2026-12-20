@@ -50,7 +50,7 @@ public final class ContentCatalogReconnectTest {
         String identity = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
         File games = new File(root, "games"), mods = new File(root, "mods"), dir = new File(games, identity);
         assertTrue(dir.mkdirs());
-        File wad = new File(dir, "test.wad");
+        File wad = new File(dir, "test.wad"), added = new File(dir, "later.wad");
         try (java.io.DataOutputStream out = new java.io.DataOutputStream(new FileOutputStream(wad))) {
             out.writeBytes("IWAD"); out.writeInt(0); out.writeInt(Integer.reverseBytes(12));
         }
@@ -68,6 +68,15 @@ public final class ContentCatalogReconnectTest {
             assertEquals(java.util.Collections.singletonList(identity), repo.packBaseIdsIfReady());
             assertEquals(Arrays.asList("first/a.pk3", "second/b.pk3"), repo.packsIfReady(identity).get(0).mods);
             assertEquals(100L, repo.lastPlayed(packId));
+            try (java.io.DataOutputStream out = new java.io.DataOutputStream(new FileOutputStream(added))) {
+                out.writeBytes("IWAD"); out.writeInt(0); out.writeInt(Integer.reverseBytes(12));
+            }
+            repo.invalidateCatalogue(); repo.games(java.util.Collections.emptySet());
+            assertEquals(1, repo.localGamesIfReady().size());
+            repo.invalidate(); repo.games(java.util.Collections.emptySet());
+            assertEquals(2, repo.localGamesIfReady().size());
+            assertTrue(added.delete());
+            repo.invalidate(); repo.games(java.util.Collections.emptySet());
             packs.renameOrDuplicate(identity, packId, packId, "Renamed", false, "", 102L);
             repo.invalidate(); repo.games(java.util.Collections.emptySet());
             assertEquals("Renamed", repo.packsIfReady(identity).get(0).name);
@@ -80,9 +89,9 @@ public final class ContentCatalogReconnectTest {
             repo.setExcluded(ContentCatalog.MODS, identity, true);
             repo.invalidate();
             assertTrue(repo.mods(java.util.Collections.emptySet(), true).isEmpty());
-            assertEquals(1, count(catalog.getReadableDatabase(), "managed_files"));
+            assertEquals(2, count(catalog.getReadableDatabase(), "managed_files"));
         } finally {
-            catalog.close(); delete(wad); delete(dir); delete(games); delete(root);
+            catalog.close(); delete(added); delete(wad); delete(dir); delete(games); delete(root);
             delete(databaseFile); delete(new File(databaseFile.getPath() + "-journal"));
             delete(new File(databaseFile.getPath() + "-wal")); delete(new File(databaseFile.getPath() + "-shm"));
         }

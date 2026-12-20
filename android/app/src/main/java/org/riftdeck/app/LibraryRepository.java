@@ -18,8 +18,13 @@ final class LibraryRepository {
     private final ContentCatalog catalog;
     private final File games, mods, launchContent;
     private final SnapshotCache<Inventory> cache;
+    private final SnapshotCache<ManagedFiles> managedCache;
     private final SnapshotCache<HashMap<String, ArrayList<GamePackLibrary.Pack>>> packCache;
     private final GamePackStore packStore;
+    private static final class ManagedFiles {
+        final ArrayList<ManagedGames.Game> games, mods;
+        ManagedFiles(ArrayList<ManagedGames.Game> games, ArrayList<ManagedGames.Game> mods) { this.games = games; this.mods = mods; }
+    }
     private static final class Inventory {
         final ArrayList<ManagedGames.Game> games, mods, documents;
         final ArrayList<ContentCatalog.Entry> entries;
@@ -45,6 +50,7 @@ final class LibraryRepository {
     }
     LibraryRepository(ContentCatalog catalog, File games, File mods, File launchContent, GamePackStore packStore) {
         this.catalog = catalog; this.games = games; this.mods = mods; this.launchContent = launchContent; this.packStore = packStore;
+        this.managedCache = new SnapshotCache<>(() -> new ManagedFiles(ManagedGames.list(games), ManagedGames.listMods(mods)));
         this.cache = new SnapshotCache<>(this::loadInventory);
         this.packCache = new SnapshotCache<>(this::loadPacks);
     }
@@ -53,12 +59,12 @@ final class LibraryRepository {
             entry.id, entry.fingerprint, entry.uri, entry.available ||
                 PrivateContent.hasLocalCopy(root, entry.name, entry.fingerprint));
     }
-    void invalidate() { cache.invalidate(); packCache.invalidate(); }
+    void invalidate() { managedCache.invalidate(); invalidateCatalogue(); }
+    void invalidateCatalogue() { cache.invalidate(); packCache.invalidate(); }
     void invalidatePacks() { packCache.invalidate(); }
     private Inventory loadInventory() {
-        ArrayList<ManagedGames.Game> discoveredGames = ManagedGames.list(games);
-        ArrayList<ManagedGames.Game> discoveredMods = ManagedGames.listMods(mods);
-        catalog.reconcileManaged(discoveredGames, discoveredMods);
+        ManagedFiles discovered = managedCache.get();
+        catalog.reconcileManaged(discovered.games, discovered.mods);
         ArrayList<ManagedGames.Game> localGames = catalog.managedFiles(ContentCatalog.GAMES, games);
         ArrayList<ManagedGames.Game> localMods = catalog.managedFiles(ContentCatalog.MODS, mods);
         ArrayList<ManagedGames.Game> documents = new ArrayList<>();
