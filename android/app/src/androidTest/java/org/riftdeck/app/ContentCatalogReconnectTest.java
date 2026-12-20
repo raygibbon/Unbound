@@ -65,6 +65,10 @@ public final class ContentCatalogReconnectTest {
             prefs.edit().putLong("pack.last_played." + identity + "." + packId, 100L).commit();
             LibraryRepository repo = new LibraryRepository(catalog, games, mods, new File(root, "launch"), packs);
             assertEquals(identity, repo.games(java.util.Collections.emptySet()).visible.get(0).hash);
+            android.os.CancellationSignal cancelled = new android.os.CancellationSignal(); cancelled.cancel();
+            LibraryRepository.ScanReport report = repo.scanFolders(java.util.Collections.emptyList(), cancelled, (dirs, files) -> { });
+            assertTrue(report.cancelled);
+            assertTrue(report.errors.isEmpty());
             assertEquals(java.util.Collections.singletonList(identity), repo.packBaseIdsIfReady());
             assertEquals(Arrays.asList("first/a.pk3", "second/b.pk3"), repo.packsIfReady(identity).get(0).mods);
             assertEquals(100L, repo.lastPlayed(packId));

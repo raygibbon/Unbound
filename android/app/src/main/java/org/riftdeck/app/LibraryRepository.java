@@ -9,6 +9,11 @@ import java.util.Set;
 
 /** Combines existing managed files and catalogue references without changing their identities. */
 final class LibraryRepository {
+    static final class ScanReport {
+        int added, updated, relocated, duplicates, missing, inaccessible, availableIndividuals;
+        boolean cancelled;
+        final ArrayList<String> errors = new ArrayList<>();
+    }
     static final class Snapshot {
         final ArrayList<ManagedGames.Game> available, visible;
         Snapshot(ArrayList<ManagedGames.Game> available, ArrayList<ManagedGames.Game> visible) {
@@ -54,6 +59,26 @@ final class LibraryRepository {
         this.cache = new SnapshotCache<>(this::loadInventory);
         this.packCache = new SnapshotCache<>(this::loadPacks);
     }
+    ScanReport scanFolders(java.util.List<Uri> folders, android.os.CancellationSignal cancellation, ContentCatalog.Progress progress) {
+        ScanReport report = new ScanReport();
+        for (Uri tree : folders) {
+            if (cancellation.isCanceled()) break;
+            try {
+                ContentCatalog.ScanStats stats = catalog.scan(tree, cancellation, progress);
+                report.added += stats.added; report.updated += stats.updated; report.relocated += stats.relocated;
+                report.duplicates += stats.duplicates; report.missing += stats.missing;
+            } catch (Exception e) {
+                if (!cancellation.isCanceled()) { report.errors.add(tree + ": " + errorMessage(e)); report.inaccessible++; }
+            }
+        }
+        if (!cancellation.isCanceled()) try {
+            ContentCatalog.Revalidation result = catalog.revalidateIndividuals(cancellation);
+            report.availableIndividuals = result.available; report.inaccessible += result.inaccessible;
+        } catch (Exception e) { if (!cancellation.isCanceled()) report.errors.add(errorMessage(e)); }
+        report.cancelled = cancellation.isCanceled();
+        return report;
+    }
+    private static String errorMessage(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
     static ManagedGames.Game localAwareReference(ContentCatalog.Entry entry, File root) {
         return new ManagedGames.Game(new File(entry.name), WadInfo.reference(entry.size),
             entry.id, entry.fingerprint, entry.uri, entry.available ||

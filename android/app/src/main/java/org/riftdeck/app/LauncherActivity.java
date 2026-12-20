@@ -1020,28 +1020,14 @@ public final class LauncherActivity extends Activity {
         scanCancel = cancellation; cancelImport.set(false); busy = true;
         showGames("Reconciling inventory…");
         background.execute(() -> {
-            ArrayList<String> errors = new ArrayList<>();
-            int scannedFolders = 0, added = 0, updated = 0, relocated = 0, duplicates = 0, missing = 0, inaccessible = 0;
-            for (Uri tree : folders) {
-                if (cancellation.isCanceled()) break;
-                try {
-                    ContentCatalog.ScanStats stats = catalog.scan(tree, cancellation, (dirs, files) -> runOnUiThread(() -> {
-                    if (!isDestroyed()) status.setText("Scanning: " + dirs + " folders, " + files + " files");
-                    }));
-                    scannedFolders++; added += stats.added; updated += stats.updated; relocated += stats.relocated;
-                    duplicates += stats.duplicates; missing += stats.missing;
-                } catch (Exception e) { errors.add(tree + ": " + message(e)); inaccessible++; }
-            }
-            int accessibleIndividuals = 0;
-            if (!cancellation.isCanceled()) try {
-                ContentCatalog.Revalidation revalidation = catalog.revalidateIndividuals(cancellation);
-                accessibleIndividuals = revalidation.available; inaccessible += revalidation.inaccessible;
-            } catch (Exception e) { errors.add(message(e)); }
-            String result = cancellation.isCanceled() ? "Scan cancelled; changes from completed folders were retained." :
-                "Inventory scan — new " + added + ", updated " + updated + ", relocated " + relocated +
-                ", duplicates " + duplicates + ", missing " + missing + ", inaccessible " + inaccessible +
-                " (" + accessibleIndividuals + " individual documents available)." +
-                (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
+            LibraryRepository.ScanReport report = libraryRepository.scanFolders(folders, cancellation, (dirs, files) -> runOnUiThread(() -> {
+                if (!isDestroyed()) status.setText("Scanning: " + dirs + " folders, " + files + " files");
+            }));
+            String result = report.cancelled ? "Scan cancelled; changes from completed folders were retained." :
+                "Inventory scan — new " + report.added + ", updated " + report.updated + ", relocated " + report.relocated +
+                ", duplicates " + report.duplicates + ", missing " + report.missing + ", inaccessible " + report.inaccessible +
+                " (" + report.availableIndividuals + " individual documents available)." +
+                (report.errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", report.errors));
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(result); } });
         });
     }
