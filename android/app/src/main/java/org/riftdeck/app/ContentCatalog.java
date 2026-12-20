@@ -87,22 +87,26 @@ final class ContentCatalog extends SQLiteOpenHelper {
                 if (prior == null || (!prior.available && entry.available)) result.put(key, entry);
             }
         }
+        HashSet<String> availableFingerprints = null;
         ArrayList<Entry> entries = new ArrayList<>();
         for (Entry entry : result.values()) {
-            boolean available = entry.available || (entry.fingerprint != null && hasAvailableFingerprint(entry.fingerprint));
+            if (!entry.available && entry.fingerprint != null && availableFingerprints == null)
+                availableFingerprints = availableFingerprints();
+            boolean available = entry.available || (entry.fingerprint != null && availableFingerprints != null && availableFingerprints.contains(entry.fingerprint));
             entries.add(available == entry.available ? entry : new Entry(entry.id, entry.uri, entry.folder, entry.name,
                 entry.category, entry.fingerprint, entry.size, entry.modified, available));
         }
         return entries;
     }
-    private boolean hasAvailableFingerprint(String fingerprint) {
+    private HashSet<String> availableFingerprints() {
+        HashSet<String> result = new HashSet<>();
         try (Cursor c = getReadableDatabase().rawQuery(
-            "SELECT 1 FROM canonical k JOIN content c ON c.canonical_id=k.id JOIN folders f ON f.uri=c.folder_uri " +
-            "WHERE k.sha256=? AND c.available=1 AND f.available=1 UNION ALL " +
-            "SELECT 1 FROM canonical k JOIN individual i ON i.canonical_id=k.id WHERE k.sha256=? AND i.available=1 LIMIT 1",
-            new String[]{fingerprint, fingerprint})) {
-            return c.moveToFirst();
+            "SELECT k.sha256 FROM canonical k JOIN content c ON c.canonical_id=k.id JOIN folders f ON f.uri=c.folder_uri " +
+            "WHERE k.sha256 IS NOT NULL AND c.available=1 AND f.available=1 UNION " +
+            "SELECT k.sha256 FROM canonical k JOIN individual i ON i.canonical_id=k.id WHERE k.sha256 IS NOT NULL AND i.available=1", null)) {
+            while (c.moveToNext()) result.add(c.getString(0));
         }
+        return result;
     }
     ArrayList<Uri> folders() {
         ArrayList<Uri> result = new ArrayList<>();

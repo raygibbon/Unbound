@@ -145,6 +145,13 @@ public final class ContentCatalogReconnectTest {
             assertEquals(2, catalog.locations(ContentCatalog.GAMES, "game-id").size());
             db.execSQL("UPDATE content SET available=0 WHERE canonical_id='game-id'");
             assertTrue(catalog.entries(ContentCatalog.GAMES).get(0).available);
+            db.execSQL("UPDATE content SET available=0 WHERE canonical_id='mod-id'");
+            assertFalse(catalog.entries(ContentCatalog.GAMES).get(0).available);
+            db.execSQL("UPDATE content SET available=1 WHERE canonical_id='mod-id'");
+            db.execSQL("UPDATE folders SET available=0 WHERE uri=?", new Object[]{second.toString()});
+            assertFalse(catalog.entries(ContentCatalog.GAMES).get(0).available);
+            db.execSQL("UPDATE folders SET available=1 WHERE uri=?", new Object[]{second.toString()});
+            assertTrue(catalog.entries(ContentCatalog.GAMES).get(0).available);
         } finally {
             catalog.close();
             delete(databaseFile);
