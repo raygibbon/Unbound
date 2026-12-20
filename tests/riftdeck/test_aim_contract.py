@@ -16,7 +16,8 @@ assert 'if (!demoplayback && unbound_aim_mode == 0) ev->y = 0;' in dispatch
 assert '"unbound_aim_mode", "UnboundAimModes"' in menu
 assert '"unbound_quick_save_aim"' in menu
 assert '"+unbound_aim_mode"' in launcher
-assert 'void saveQuickAimSettings(int mode, float autoaim)' in activity
+assert 'void saveQuickAimSettings(int mode, float autoaim, boolean modeChanged, boolean autoaimChanged, boolean notify)' in activity
+assert 'RiftDeckTouch::SaveAimSettings(aimMode, float(requestedAutoaim), savedAimMode != aimMode' in game
 angle = game.split('void G_AddViewAngle (int yaw, bool mouse)', 1)[1].split('\n}', 1)[0]
 assert 'unbound_aim_mode' not in angle
 assert 'aimMode == 0 ? 35.f' in game

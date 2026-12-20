@@ -1398,21 +1398,25 @@ void Draw(F2DDrawer *drawer)
 // No controller button is reserved by default.
 EXTERN_CVAR(Int, unbound_aim_mode)
 EXTERN_CVAR(Float, unbound_freelook_autoaim)
-CCMD(unbound_quick_save_aim)
+void RiftDeckTouch::SaveAimSettings(int mode, float autoaim, bool modeChanged, bool autoaimChanged, bool notify)
 {
 #ifdef __ANDROID__
     JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
     jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
     if (!activity) return;
     jclass cls = env->GetObjectClass(activity);
-    jmethodID method = cls ? env->GetMethodID(cls, "saveQuickAimSettings", "(IF)V") : nullptr;
-    if (method) env->CallVoidMethod(activity, method, int(unbound_aim_mode), float(unbound_freelook_autoaim));
+    jmethodID method = cls ? env->GetMethodID(cls, "saveQuickAimSettings", "(IFZZZ)V") : nullptr;
+    if (method) env->CallVoidMethod(activity, method, mode, autoaim, modeChanged ? JNI_TRUE : JNI_FALSE, autoaimChanged ? JNI_TRUE : JNI_FALSE, notify ? JNI_TRUE : JNI_FALSE);
     if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
     if (cls) env->DeleteLocalRef(cls);
     env->DeleteLocalRef(activity);
 #else
-    Printf("Aiming settings are saved from the Android launcher.\n");
+    (void)mode; (void)autoaim; (void)modeChanged; (void)autoaimChanged; (void)notify;
 #endif
+}
+CCMD(unbound_quick_save_aim)
+{
+    RiftDeckTouch::SaveAimSettings(int(unbound_aim_mode), float(unbound_freelook_autoaim), true, true, true);
 }
 
 CCMD(unbound_quick_save_touch)

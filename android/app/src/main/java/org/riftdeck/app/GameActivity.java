@@ -24,6 +24,7 @@ public final class GameActivity extends SDLActivity {
     private String[] documentMods;
     private String startupError;
     private String[] launchArguments;
+    private volatile String savedTouchProfile;
     /** Called from the native SDL thread before it exits after a fatal error. */
     public void reportNativeFatal(String detail) {
         android.util.Log.e("RiftDeck", "session=" + session + " phase=FAILED: " + detail);
@@ -33,24 +34,29 @@ public final class GameActivity extends SDLActivity {
         android.content.Intent result = new android.content.Intent();
         String pack = getIntent().getStringExtra("launched_pack_id"), base = getIntent().getStringExtra("launched_pack_base");
         if (pack != null && base != null) result.putExtra("launched_pack_id", pack).putExtra("launched_pack_base", base).putExtra("pack_start_ms", packStartMs);
-        if (touchProfile != null) result.putExtra("touch_profile_name", touchProfile);
+        String profile = touchProfile != null ? touchProfile : savedTouchProfile;
+        if (profile != null) result.putExtra("touch_profile_name", profile);
         return result;
     }
     /** Persist the explicit in-game choice to the game or pack used by this session. */
-    public void saveQuickAimSettings(int mode, float autoaim) {
+    public void saveQuickAimSettings(int mode, float autoaim, boolean modeChanged, boolean autoaimChanged, boolean notify) {
         String base = getIntent().getStringExtra("launched_pack_base");
         String pack = getIntent().getStringExtra("launched_pack_id");
-        if (base == null || !base.matches("[0-9a-f]{64}") || pack == null ||
-            (!pack.isEmpty() && !GamePackLibrary.validId(pack)) || (mode != 0 && mode != 1) || !Float.isFinite(autoaim)) {
-            runOnUiThread(() -> android.widget.Toast.makeText(this, "Aiming profile unavailable", android.widget.Toast.LENGTH_SHORT).show());
+        java.util.Map<String, Object> changes;
+        try { changes = QuickAimSettings.changes(base, pack, mode, autoaim, modeChanged, autoaimChanged); }
+        catch (IllegalArgumentException e) {
+            if (notify) runOnUiThread(() -> android.widget.Toast.makeText(this, "Aiming profile unavailable", android.widget.Toast.LENGTH_SHORT).show());
             return;
         }
-        String key = ProfileConfigStore.key(base, pack);
-        boolean saved = getSharedPreferences("LauncherActivity", MODE_MULTI_PROCESS).edit()
-            .putString(key + ".aim_mode", mode == 0 ? ProfileOptions.AIM_CLASSIC : ProfileOptions.AIM_FREELOOK)
-            .putInt(key + ".aim_autoaim", Math.max(0, Math.min(35, Math.round(autoaim)))).commit();
+        if (changes.isEmpty()) return;
+        android.content.SharedPreferences.Editor edit = getSharedPreferences("LauncherActivity", MODE_MULTI_PROCESS).edit();
+        for (java.util.Map.Entry<String, Object> entry : changes.entrySet()) {
+            if (entry.getValue() instanceof String) edit.putString(entry.getKey(), (String) entry.getValue());
+            else edit.putInt(entry.getKey(), (Integer) entry.getValue());
+        }
+        boolean saved = edit.commit();
         if (saved) setResult(RESULT_OK, successfulResult(null));
-        runOnUiThread(() -> android.widget.Toast.makeText(this, saved ? "Aiming settings saved" : "Could not save aiming settings", android.widget.Toast.LENGTH_SHORT).show());
+        if (notify || !saved) runOnUiThread(() -> android.widget.Toast.makeText(this, saved ? "Aiming settings saved" : "Could not save aiming settings", android.widget.Toast.LENGTH_SHORT).show());
     }
     /** Save only after an explicit in-game action, to the profile used at launch. */
     public void saveQuickTouchSettings(float opacity, float size, float sensitivity) {
@@ -71,7 +77,7 @@ public final class GameActivity extends SDLActivity {
         android.content.SharedPreferences.Editor edit = prefs.edit();
         for (java.util.Map.Entry<String, Integer> entry : changes.entrySet()) edit.putInt(entry.getKey(), entry.getValue());
         boolean saved = edit.commit();
-        if (saved) setResult(RESULT_OK, successfulResult(name));
+        if (saved) { savedTouchProfile = name; setResult(RESULT_OK, successfulResult(name)); }
         runOnUiThread(() -> android.widget.Toast.makeText(this, saved ? "Touch settings saved" : "Could not save touch settings", android.widget.Toast.LENGTH_SHORT).show());
     }
     @Override protected void onCreate(Bundle state) {

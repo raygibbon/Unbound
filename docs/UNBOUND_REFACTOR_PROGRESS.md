@@ -4,9 +4,9 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 
 ## Classic and Freelook aiming work
 
-- The existing settings draft has been integrated with a shared Android engine pitch gate, transition centering, classic autoaim and independently configurable Freelook autoaim. Global and game/pack settings feed launch arguments; the in-game quick menu can apply and explicitly save a session choice to its game/pack profile. Pack duplication copies these settings.
+- The existing settings draft has been integrated with a shared Android engine pitch gate, transition centering, classic autoaim and independently configurable Freelook autoaim. Global and game/pack settings feed launch arguments; the in-game quick menu applies a session choice and saves changed values to its game/pack profile when gameplay resumes; an explicit Save action is also available. Pack duplication copies these settings.
 - The engine also clears conflicting local single-player autoaim flags, enables permitted Freelook, and recenters a tilted saved-game camera. Multiplayer server flags and demo playback are retained; server rules can still restrict Freelook or autoaim.
-- Focused native and preference tests and the host regression suite passed. The ARM64 debug build and APK verification passed (SHA-256 `2f93c646a9b66a1b0bffcdffb65bd0d32f57af0fd6840c2646d986935f6b316b`); Android instrumentation compiled but was not run. Physical-device, real-game, dynamic-loading and in-game interaction tests have not been performed. The overall Unbound 0.9 assignment remains incomplete.
+- Focused native and preference tests and the host regression suite passed. The ARM64 debug build and APK verification passed (SHA-256 `a254cf2042c586cc0ae5aa143a414c3170f599a4457bc2ac17f61a4bf3f3628a`); Android instrumentation compiled but was not run. Physical-device, real-game, dynamic-loading and in-game interaction tests have not been performed. The overall Unbound 0.9 assignment remains incomplete.
 
 ## Starting point and working-tree safety
 

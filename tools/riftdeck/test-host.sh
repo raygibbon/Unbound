@@ -56,6 +56,7 @@ javac -d "$tmp" tests/riftdeck/java-stubs/android/content/SharedPreferences.java
     android/app/src/main/java/org/riftdeck/app/EngineResources.java \
     android/app/src/main/java/org/riftdeck/app/TouchOptions.java \
     android/app/src/main/java/org/riftdeck/app/QuickTouchSettings.java \
+    android/app/src/main/java/org/riftdeck/app/QuickAimSettings.java \
     android/app/src/main/java/org/riftdeck/app/ControllerProfiles.java \
     android/app/src/main/java/org/riftdeck/app/ProfileOptions.java \
     android/app/src/main/java/org/riftdeck/app/TouchLayout.java \
@@ -66,7 +67,7 @@ javac -d "$tmp" tests/riftdeck/java-stubs/android/content/SharedPreferences.java
     android/app/src/main/java/org/riftdeck/app/PackManifest.java \
     android/app/src/main/java/org/riftdeck/app/PackResolution.java \
     tests/riftdeck/java/org/riftdeck/app/*.java
-for test in PackResolutionTest LibraryMetadataTest SnapshotCacheTest BackgroundTasksTest GamePackStoreHostTest ProfileConfigStoreHostTest EngineResourcesTest LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest ArtworkSizingTest PackConfigSeedTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest TouchSwapStrafeAimTest; do
+for test in QuickAimSettingsTest PackResolutionTest LibraryMetadataTest SnapshotCacheTest BackgroundTasksTest GamePackStoreHostTest ProfileConfigStoreHostTest EngineResourcesTest LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest ArtworkSizingTest PackConfigSeedTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest TouchSwapStrafeAimTest; do
     java -Djava.library.path="$tmp" -cp "$tmp" "org.riftdeck.app.$test"
 done
 printf '%s\n' 'PASS: host regression suite'

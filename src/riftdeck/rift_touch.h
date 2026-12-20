@@ -87,6 +87,8 @@ void Pump();
 // physical controller values.
 void AddAxes(float *axes);
 bool Running();
+// Persist an explicit gameplay aiming change to the active Android profile.
+void SaveAimSettings(int mode, float autoaim, bool modeChanged, bool autoaimChanged, bool notify);
 
 // Whether the overlay should currently be drawn.
 bool Visible();

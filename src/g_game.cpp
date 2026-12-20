@@ -668,6 +668,16 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	if (dmflags2 != adjustedFlags2) dmflags2 = adjustedFlags2;
 	float desiredAutoaim = aimMode == 0 ? 35.f : clamp<float>(unbound_freelook_autoaim, 0.f, 35.f);
 	if (!demoplayback && autoaim != desiredAutoaim) autoaim = desiredAutoaim;
+	// Treat a changed in-game selection as an explicit per-profile override.
+	static int savedAimMode = -1, savedAutoaim = -1;
+	int requestedAutoaim = int(clamp<float>(unbound_freelook_autoaim, 0.f, 35.f) + 0.5f);
+	if (demoplayback) savedAimMode = -1;
+	else if (savedAimMode < 0) { savedAimMode = aimMode; savedAutoaim = requestedAutoaim; }
+	else if (menuactive == MENU_Off && (savedAimMode != aimMode || savedAutoaim != requestedAutoaim)) {
+		RiftDeckTouch::SaveAimSettings(aimMode, float(requestedAutoaim), savedAimMode != aimMode,
+			savedAutoaim != requestedAutoaim, false);
+		savedAimMode = aimMode; savedAutoaim = requestedAutoaim;
+	}
 #else
 	const int aimMode = 1;
 #endif
