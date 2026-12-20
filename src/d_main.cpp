@@ -572,6 +572,7 @@ void D_DoomLoop ();
 
 EXTERN_CVAR (Float, turbo)
 EXTERN_CVAR (Bool, freelook)
+EXTERN_CVAR (Int, unbound_aim_mode)
 EXTERN_CVAR (Float, m_pitch)
 EXTERN_CVAR (Float, m_yaw)
 EXTERN_CVAR (Bool, lookstrafe)
@@ -3410,6 +3411,10 @@ static bool System_DispatchEvent(event_t* ev)
 
 	if (ev->type == EV_Mouse && menuactive == MENU_Off && ConsoleState != c_down && ConsoleState != c_falling && !primaryLevel->localEventManager->Responder(ev) && !paused)
 	{
+#ifdef __ANDROID__
+		// Classic aiming ignores vertical mouse motion rather than converting it to movement.
+		if (unbound_aim_mode == 0) ev->y = 0;
+#endif
 		if (buttonMap.ButtonDown(Button_Mlook) || freelook)
 		{
 			int look = int(ev->y * m_pitch * 16.0);

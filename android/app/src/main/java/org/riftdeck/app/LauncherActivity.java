@@ -847,6 +847,7 @@ public final class LauncherActivity extends Activity {
     }
 
     private void showTouchControlsSubscreen(LinearLayout panel) {
+        addSettingsSection(panel, "Aiming mode", "Classic (Doom original) or Freelook. Can be set globally or per game/pack.", "Open", v -> showProfileSettings());
         addSettingsSection(panel, "Touch controls", "Sensitivity, opacity, size, floating stick, and aiming options.", "Open", v -> showTouchSettings());
         addSettingsSection(panel, "Touch layout editor", "Position controls visually, adjust size/opacity, preview changes.", "Open", v -> showTouchLayout());
     }
@@ -1852,13 +1853,14 @@ public final class LauncherActivity extends Activity {
         android.content.SharedPreferences prefs = getSharedPreferences(assignedControllerProfileName(game, "gameplay"), MODE_PRIVATE);
         android.content.SharedPreferences menuPrefs = getSharedPreferences(assignedControllerProfileName(game, "menu"), MODE_PRIVATE);
         android.content.SharedPreferences physicalPrefs = getSharedPreferences(assignedControllerProfileName(game, "physical"), MODE_PRIVATE);
+        int aimVertical = prefs.getBoolean("touch.vertical_aim_enabled", true) ? prefs.getInt("touch.aim_vertical", 100) : 0;
         ArrayList<String> args = new ArrayList<>();
         java.util.Collections.addAll(args,
             TouchOptions.arguments(prefs.getInt("touch.opacity", 35), prefs.getInt("touch.size", 100),
                 prefs.getInt("touch.sensitivity", 100), prefs.getInt("touch.visibility", 0),
                 prefs.getInt("touch.mode", 0), prefs.getInt("touch.turn_speed", 100), prefs.getInt("touch.deadzone", 15),
                 prefs.getInt("touch.move_sensitivity", 100), prefs.getInt("touch.run_on", 80), prefs.getInt("touch.run_off", 72),
-                prefs.getBoolean("touch.floating", false), prefs.getBoolean("touch.vertical_aim_enabled", true) ? prefs.getInt("touch.aim_vertical", 100) : 0, prefs.getBoolean("touch.invert_vertical", false),
+                prefs.getBoolean("touch.floating", false), aimVertical, prefs.getBoolean("touch.invert_vertical", false),
                 prefs.getInt("touch.aim_start", 45), prefs.getBoolean("touch.swap_strafe_aim", false)));
         java.util.Collections.addAll(args, loadTouchLayout(prefs).arguments());
         java.util.Collections.addAll(args, loadMenuLayout(menuPrefs).menuArguments());
@@ -2167,24 +2169,74 @@ public final class LauncherActivity extends Activity {
         return profileConfig.arguments(game.hash, currentPack(game));
     }
     private void showProfileSettings() {
-        ManagedGames.Game game = selectedGame(); if (game == null || busy) return;
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String pack = currentPack(game); String key = ProfileConfigStore.key(game.hash, pack);
+        ManagedGames.Game game = selectedGame();
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density); panel.setPadding(pad, 0, pad, 0);
-        SeekBar master = settingSlider(panel, "Master volume", 0, 100, prefs.getInt(key + ".master", 50));
-        SeekBar effects = settingSlider(panel, "Effects volume", 0, 100, prefs.getInt(key + ".effects", 100));
-        SeekBar music = settingSlider(panel, "Music volume", 0, 100, prefs.getInt(key + ".music", 100));
-        Button controller = new Button(this); controller.setText("Controller Profile");
-        controller.setOnClickListener(v -> showControllerProfile(game)); panel.addView(controller);
-        TextView label = new TextView(this); label.setText("Frame cap"); panel.addView(label);
-        Spinner fps = new Spinner(this); fps.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-            new String[]{"Engine default", "60 FPS", "30 FPS"}));
-        fps.setSelection(Math.max(0, Math.min(2, prefs.getInt(key + ".fps", 0)))); panel.addView(fps);
+
+        panel.addView(theme.label("Aiming mode (global default)", 14));
+        Spinner globalAim = new Spinner(this);
+        globalAim.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Classic (Doom original)", "Freelook"}));
+        globalAim.setSelection(ProfileOptions.AIM_FREELOOK.equals(profileConfig.globalAimMode()) ? 1 : 0);
+        panel.addView(globalAim);
+        panel.addView(theme.muted("Classic: horizontal aiming only, level camera, Doom vertical autoaim. Freelook: full vertical look.", 12));
+        SeekBar globalAutoaim = settingSlider(panel, "Freelook autoaim", 0, 35, profileConfig.globalAutoaim(), "°");
+
+        final SeekBar master, effects, music, packAutoaim; final Spinner fps, packAim;
+        final android.widget.CheckBox overrideAutoaim;
+        final String base, pack, key;
+        if (game != null && !busy) {
+            base = game.hash; pack = currentPack(game); key = ProfileConfigStore.key(base, pack);
+            panel.addView(theme.label("This game/pack: " + currentPackName(game), 14));
+            panel.addView(theme.muted("Override the global aiming mode for this game/pack.", 12));
+            packAim = new Spinner(this);
+            packAim.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Inherit global setting", "Classic (Doom original)", "Freelook"}));
+            String mode = profileConfig.aimMode(base, pack);
+            packAim.setSelection(ProfileOptions.AIM_CLASSIC.equals(mode) ? 1 : ProfileOptions.AIM_FREELOOK.equals(mode) ? 2 : 0);
+            panel.addView(packAim);
+            overrideAutoaim = new android.widget.CheckBox(this); overrideAutoaim.setText("Override freelook autoaim");
+            overrideAutoaim.setChecked(profileConfig.hasAutoaimOverride(base, pack)); panel.addView(overrideAutoaim);
+            packAutoaim = settingSlider(panel, "This game/pack autoaim", 0, 35, profileConfig.autoaim(base, pack), "°");
+            packAutoaim.setEnabled(overrideAutoaim.isChecked());
+            overrideAutoaim.setOnCheckedChangeListener((button, checked) -> packAutoaim.setEnabled(checked));
+
+            master = settingSlider(panel, "Master volume", 0, 100, prefs.getInt(key + ".master", 50));
+            effects = settingSlider(panel, "Effects volume", 0, 100, prefs.getInt(key + ".effects", 100));
+            music = settingSlider(panel, "Music volume", 0, 100, prefs.getInt(key + ".music", 100));
+            Button controller = new Button(this); controller.setText("Controller Profile");
+            controller.setOnClickListener(v -> showControllerProfile(game)); panel.addView(controller);
+            TextView label = new TextView(this); label.setText("Frame cap"); panel.addView(label);
+            fps = new Spinner(this); fps.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Engine default", "60 FPS", "30 FPS"}));
+            fps.setSelection(Math.max(0, Math.min(2, prefs.getInt(key + ".fps", 0)))); panel.addView(fps);
+        } else {
+            master = effects = music = packAutoaim = null; overrideAutoaim = null; fps = packAim = null; base = pack = key = null;
+            panel.addView(theme.muted("Select a game or pack in the library to configure per-game audio/frame cap and aiming override.", 12));
+        }
+
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
-        new AlertDialog.Builder(this).setTitle("Audio and frame cap: " + currentPackName(game)).setView(scroll)
-            .setPositiveButton("Save", (dialog, which) -> profileConfig.save(game.hash, pack,
-                master.getProgress(), effects.getProgress(), music.getProgress(), fps.getSelectedItemPosition()))
-            .setNeutralButton("Restore defaults", (dialog, which) -> profileConfig.save(game.hash, pack, 50, 100, 100, 0))
+        new AlertDialog.Builder(this).setTitle("Gameplay and engine").setView(scroll)
+            .setPositiveButton("Save", (dialog, which) -> {
+                profileConfig.setGlobalAimMode(globalAim.getSelectedItemPosition() == 1 ? ProfileOptions.AIM_FREELOOK : ProfileOptions.AIM_CLASSIC);
+                profileConfig.setGlobalAutoaim(globalAutoaim.getProgress());
+                if (game != null && !busy && packAim != null) {
+                    String aim = packAim.getSelectedItemPosition() == 1 ? ProfileOptions.AIM_CLASSIC : packAim.getSelectedItemPosition() == 2 ? ProfileOptions.AIM_FREELOOK : ProfileOptions.AIM_INHERIT;
+                    profileConfig.save(base, pack, master.getProgress(), effects.getProgress(), music.getProgress(), fps.getSelectedItemPosition(), aim);
+                    profileConfig.setAutoaimOverride(base, pack, overrideAutoaim.isChecked() ? packAutoaim.getProgress() : null);
+                }
+                showGames("Gameplay settings saved.");
+            })
+            .setNeutralButton("Restore defaults", (dialog, which) -> {
+                profileConfig.setGlobalAimMode(ProfileOptions.AIM_CLASSIC);
+                profileConfig.setGlobalAutoaim(35);
+                if (game != null && !busy) {
+                    profileConfig.save(base, pack, 50, 100, 100, 0, ProfileOptions.AIM_INHERIT);
+                    profileConfig.setAutoaimOverride(base, pack, null);
+                }
+                showGames("Gameplay settings restored to defaults.");
+            })
             .setNegativeButton("Cancel", null).show();
     }
     private String modPreference(ManagedGames.Game game) {
@@ -2566,6 +2618,7 @@ public final class LauncherActivity extends Activity {
             if (result == RESULT_OK && touchProfile != null &&
                 (touchProfile.equals(getLocalClassName()) || touchProfile.matches("controller\\.[0-9a-f]+(?:\\.[0-9a-f-]+)?")))
                 getSharedPreferences(touchProfile, MODE_MULTI_PROCESS).getAll();
+            getSharedPreferences(getLocalClassName(), MODE_MULTI_PROCESS).getAll();
             String engineError = data == null ? null : data.getStringExtra("engine_error");
             showGames(engineError == null ? "Game closed. You can select a game to play again." : "Game failed: " + engineError);
             return;

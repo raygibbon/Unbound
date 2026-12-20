@@ -2,6 +2,11 @@
 
 Last updated: 2026-12-20. This is an incomplete implementation; do not treat the existing milestone documents as proof that the new assignment is complete.
 
+## Classic and Freelook aiming work
+
+- The existing settings draft has been integrated with a shared Android engine pitch gate, transition centering, classic autoaim and independently configurable Freelook autoaim. Global and game/pack settings feed launch arguments; the in-game quick menu can apply and explicitly save a session choice to its game/pack profile. Pack duplication copies these settings.
+- Focused native and preference tests and the host regression suite passed. The ARM64 debug build and APK verification passed (SHA-256 `11f8a76c59a3b0f1dd7794f0c153e71eea249d5d6b01ec00acae062942e50542`); Android instrumentation compiled but was not run. Physical-device, real-game, dynamic-loading and in-game interaction tests have not been performed. The overall Unbound 0.9 assignment remains incomplete.
+
 ## Starting point and working-tree safety
 
 - Branch: `feature/unbound-2.0`, created from `origin/feature/android-platform` at `7f0b6f14fac242af73fde872923ddec1b5bf9c4a` after fetching origin.

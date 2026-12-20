@@ -32,17 +32,22 @@ public final class GamePackStoreHostTest {
         String first = GamePackLibrary.newPackId();
         String copy = GamePackLibrary.newPackId();
         if (!GamePackLibrary.validId(first) || !GamePackLibrary.validId(copy)) throw new AssertionError("generated ids invalid");
-        if (profiles.arguments(base, first).length != 0) throw new AssertionError("unconfigured profile");
+        if (!"+unbound_aim_mode".equals(profiles.arguments(base, first)[0])) throw new AssertionError("unconfigured aiming defaults");
         store.create(base, first, "Original", 1);
         store.saveMods(base, first, Arrays.asList("b/second.pk3", "a/first.wad"), 2);
         Map<String, ?> snapshot = store.snapshot();
         if (!GamePackLibrary.forBase(base, snapshot).get(0).mods.equals(Arrays.asList("b/second.pk3", "a/first.wad")))
             throw new AssertionError("pack snapshot lost mod order");
         profiles.save(base, first, 30, 60, 90, 1);
+        profiles.setGlobalAimMode(ProfileOptions.AIM_CLASSIC);
+        profiles.save(base, first, 30, 60, 90, 1, ProfileOptions.AIM_FREELOOK);
+        profiles.setAutoaimOverride(base, first, 12);
         store.renameOrDuplicate(base, first, copy, "Copy", true, prefs.getString(GamePackStore.modKey(base, first), ""), 3);
         if (!copy.equals(store.current(base))) throw new AssertionError("copy selection");
         if (!store.mods(base, copy).equals(Arrays.asList("b/second.pk3", "a/first.wad"))) throw new AssertionError("mod ordering");
         if (!"0.3".equals(profiles.arguments(base, copy)[1])) throw new AssertionError("profile copied");
+        if (!ProfileOptions.AIM_FREELOOK.equals(profiles.resolvedAimMode(base, copy)) || profiles.autoaim(base, copy) != 12)
+            throw new AssertionError("aim settings not copied");
         store.remove(base, copy);
         if (!store.mods(base, first).equals(Arrays.asList("b/second.pk3", "a/first.wad"))) throw new AssertionError("original modified");
         if (!store.select(base, first, true) || !base.equals(prefs.getString("selected_game", ""))) throw new AssertionError("selection");

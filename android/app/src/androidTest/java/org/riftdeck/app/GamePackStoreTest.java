@@ -18,7 +18,17 @@ public final class GamePackStoreTest {
         try {
             GamePackStore store = new GamePackStore(prefs);
             ProfileConfigStore profiles = new ProfileConfigStore(prefs);
-            assertEquals(0, profiles.arguments(base, id).length);
+            assertEquals("+unbound_aim_mode", profiles.arguments(base, id)[0]);
+            assertEquals(ProfileOptions.AIM_CLASSIC, profiles.resolvedAimMode(base, id));
+            profiles.setGlobalAimMode(ProfileOptions.AIM_FREELOOK);
+            profiles.setGlobalAutoaim(17);
+            assertEquals(ProfileOptions.AIM_FREELOOK, profiles.resolvedAimMode(base, id));
+            assertEquals(17, profiles.autoaim(base, id));
+            profiles.save(base, id, 30, 60, 90, 1, ProfileOptions.AIM_CLASSIC);
+            profiles.setAutoaimOverride(base, id, 8);
+            ProfileConfigStore reloaded = new ProfileConfigStore(context.getSharedPreferences(name, Context.MODE_PRIVATE));
+            assertEquals(ProfileOptions.AIM_CLASSIC, reloaded.resolvedAimMode(base, id));
+            assertEquals(8, reloaded.autoaim(base, id));
             profiles.save(base, id, 30, 60, 90, 1);
             assertEquals("0.3", profiles.arguments(base, id)[1]);
             assertEquals("60", profiles.arguments(base, id)[7]);
@@ -32,6 +42,8 @@ public final class GamePackStoreTest {
             store.renameOrDuplicate(base, id, copy, "Copy", true, prefs.getString("mods." + base + "." + id, ""), 789);
             assertEquals(copy, store.current(base));
             assertEquals(Arrays.asList("first/a.pk3", "second/b.wad"), store.mods(base, copy));
+            assertEquals(ProfileOptions.AIM_CLASSIC, profiles.resolvedAimMode(base, copy));
+            assertEquals(8, profiles.autoaim(base, copy));
             store.remove(base, copy);
             prefs.edit().putString("pack.current." + base, id).commit();
             store.remove(base, id);

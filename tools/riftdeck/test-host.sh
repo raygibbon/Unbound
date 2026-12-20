@@ -16,9 +16,11 @@ cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdec
 "$tmp/overlay"
 c++ -std=c++17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdeck/test_overlay_cpp.cpp "$tmp/overlay.o" -lm -o "$tmp/overlay-cpp"
 "$tmp/overlay-cpp"
-for test in test_build_guard.py test_cache_maintenance.py test_cmake_configure.py test_engine_stage.py test_pk3_incremental.py test_dependency_stage.py test_cached_output.py test_dependency_fingerprint.py test_dependency_cache.py test_patched_tree_stage.py test_stripped_library.py test_libvpx_dependencies.py test_apk_verifier.py test_metrics_harness.py test_performance_capture.py test_touch_layout_contract.py test_unbound_theme.py; do
+for test in test_build_guard.py test_cache_maintenance.py test_cmake_configure.py test_engine_stage.py test_pk3_incremental.py test_dependency_stage.py test_cached_output.py test_dependency_fingerprint.py test_dependency_cache.py test_patched_tree_stage.py test_stripped_library.py test_libvpx_dependencies.py test_apk_verifier.py test_metrics_harness.py test_performance_capture.py test_touch_layout_contract.py test_aim_contract.py test_unbound_theme.py; do
     python3 "tests/riftdeck/$test"
 done
+cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck tests/riftdeck/test_unbound_aim.c -o "$tmp/aim"
+"$tmp/aim"
 cc -std=c17 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -Isrc/riftdeck \
     tests/riftdeck/test_touch_logic.c -lm -o "$tmp/touch"
 "$tmp/touch"
@@ -64,7 +66,7 @@ javac -d "$tmp" tests/riftdeck/java-stubs/android/content/SharedPreferences.java
     android/app/src/main/java/org/riftdeck/app/PackManifest.java \
     android/app/src/main/java/org/riftdeck/app/PackResolution.java \
     tests/riftdeck/java/org/riftdeck/app/*.java
-for test in PackResolutionTest LibraryMetadataTest SnapshotCacheTest BackgroundTasksTest GamePackStoreHostTest EngineResourcesTest LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest ArtworkSizingTest PackConfigSeedTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest TouchSwapStrafeAimTest; do
+for test in PackResolutionTest LibraryMetadataTest SnapshotCacheTest BackgroundTasksTest GamePackStoreHostTest ProfileConfigStoreHostTest EngineResourcesTest LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest ArtworkSizingTest PackConfigSeedTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest TouchSwapStrafeAimTest; do
     java -Djava.library.path="$tmp" -cp "$tmp" "org.riftdeck.app.$test"
 done
 printf '%s\n' 'PASS: host regression suite'

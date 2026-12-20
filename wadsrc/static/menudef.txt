@@ -325,6 +325,12 @@ OptionValue "NoYes"
 	1, "$TXT_NO"
 }
 
+OptionValue "UnboundAimModes"
+{
+    0, "Classic"
+    1, "Freelook"
+}
+
 OptionValue "OnOff"
 {
 	0, "$OPTVAL_OFF"
@@ -367,6 +373,7 @@ ListMenu "UnboundQuickSettings"
 	TextItem "Load game", "l", "LoadGameMenu"
 	TextItem "Graphics", "g", "UnboundQuickGraphics"
 	TextItem "Audio", "a", "SoundOptions"
+	TextItem "Aiming mode", "m", "UnboundQuickAim"
 	TextItem "Touch controls", "t", "UnboundQuickTouch"
 	TextItem "Physical controller", "p", "JoystickOptions"
 	TextItem "Engine console", "e", "UnboundQuickConsole"
@@ -382,6 +389,14 @@ OptionMenu "UnboundQuickGraphics" protected
 	Option "Texture filtering", "gl_texture_filter", "FilterModes"
 	Option "Dynamic lighting", "r_dynlights", "OnOff"
 	Submenu "Graphics quality", "OpenGLOptions"
+}
+
+OptionMenu "UnboundQuickAim" protected
+{
+    Title "AIMING"
+    Option "Aiming mode", "unbound_aim_mode", "UnboundAimModes"
+    Slider "Freelook autoaim", "unbound_freelook_autoaim", 0, 35, 1
+    Command "Save aiming settings", "unbound_quick_save_aim"
 }
 
 OptionMenu "UnboundQuickTouch" protected

@@ -36,6 +36,22 @@ public final class GameActivity extends SDLActivity {
         if (touchProfile != null) result.putExtra("touch_profile_name", touchProfile);
         return result;
     }
+    /** Persist the explicit in-game choice to the game or pack used by this session. */
+    public void saveQuickAimSettings(int mode, float autoaim) {
+        String base = getIntent().getStringExtra("launched_pack_base");
+        String pack = getIntent().getStringExtra("launched_pack_id");
+        if (base == null || !base.matches("[0-9a-f]{64}") || pack == null ||
+            (!pack.isEmpty() && !GamePackLibrary.validId(pack)) || (mode != 0 && mode != 1) || !Float.isFinite(autoaim)) {
+            runOnUiThread(() -> android.widget.Toast.makeText(this, "Aiming profile unavailable", android.widget.Toast.LENGTH_SHORT).show());
+            return;
+        }
+        String key = ProfileConfigStore.key(base, pack);
+        boolean saved = getSharedPreferences("LauncherActivity", MODE_MULTI_PROCESS).edit()
+            .putString(key + ".aim_mode", mode == 0 ? ProfileOptions.AIM_CLASSIC : ProfileOptions.AIM_FREELOOK)
+            .putInt(key + ".aim_autoaim", Math.max(0, Math.min(35, Math.round(autoaim)))).commit();
+        if (saved) setResult(RESULT_OK, successfulResult(null));
+        runOnUiThread(() -> android.widget.Toast.makeText(this, saved ? "Aiming settings saved" : "Could not save aiming settings", android.widget.Toast.LENGTH_SHORT).show());
+    }
     /** Save only after an explicit in-game action, to the profile used at launch. */
     public void saveQuickTouchSettings(float opacity, float size, float sensitivity) {
         String name = getIntent().getStringExtra("touch_profile_name");

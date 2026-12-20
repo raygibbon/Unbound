@@ -97,6 +97,9 @@ final class GamePackStore {
                 .putInt(destination + ".effects", prefs.getInt(sourceOptions + ".effects", 100))
                 .putInt(destination + ".music", prefs.getInt(sourceOptions + ".music", 100))
                 .putInt(destination + ".fps", prefs.getInt(sourceOptions + ".fps", 0));
+            edit.putString(destination + ".aim_mode", prefs.getString(sourceOptions + ".aim_mode", "inherit"));
+            if (prefs.getAll().containsKey(sourceOptions + ".aim_autoaim"))
+                edit.putInt(destination + ".aim_autoaim", prefs.getInt(sourceOptions + ".aim_autoaim", 35));
             if (!original.isEmpty()) {
                 edit.putString("pack.artwork." + id, prefs.getString("pack.artwork." + original, "custom"));
                 for (String component : new String[]{"gameplay", "menu", "physical"}) {
@@ -119,6 +122,6 @@ final class GamePackStore {
             .remove("pack.controller.physical." + base + "." + id).remove("pack.modified." + base + "." + id)
             .remove("pack.last_played." + base + "." + id).remove("pack.artwork." + id)
             .remove(key + ".configured").remove(key + ".master").remove(key + ".effects").remove(key + ".music")
-            .remove(key + ".fps").remove("pack.current." + base).remove("selected_pack_tile").apply();
+            .remove(key + ".fps").remove(key + ".aim_mode").remove(key + ".aim_autoaim").remove("pack.current." + base).remove("selected_pack_tile").apply();
     }
 }

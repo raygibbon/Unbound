@@ -1396,6 +1396,25 @@ void Draw(F2DDrawer *drawer)
 
 // Optional controller or keyboard binding: bind <key> rift_toggle_overlay.
 // No controller button is reserved by default.
+EXTERN_CVAR(Int, unbound_aim_mode)
+EXTERN_CVAR(Float, unbound_freelook_autoaim)
+CCMD(unbound_quick_save_aim)
+{
+#ifdef __ANDROID__
+    JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+    jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+    if (!activity) return;
+    jclass cls = env->GetObjectClass(activity);
+    jmethodID method = cls ? env->GetMethodID(cls, "saveQuickAimSettings", "(IF)V") : nullptr;
+    if (method) env->CallVoidMethod(activity, method, int(unbound_aim_mode), float(unbound_freelook_autoaim));
+    if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+#else
+    Printf("Aiming settings are saved from the Android launcher.\n");
+#endif
+}
+
 CCMD(unbound_quick_save_touch)
 {
 #ifdef __ANDROID__
