@@ -87,8 +87,9 @@ final class UnboundTheme {
     }
     Drawable framed(Drawable background, int border) {
         Drawable frame = asset("frame", "frames/metal");
-        if (!(frame instanceof BitmapDrawable)) return background;
-        return new LayerDrawable(new Drawable[]{background, new MetalFrameDrawable(((BitmapDrawable) frame).getBitmap(), config.frameInset("left"), config.frameInset("top"), config.frameInset("right"), config.frameInset("bottom"), dp(border))});
+        if (!(frame instanceof BitmapDrawable)) return new FillDrawable(background);
+        Drawable bg = background instanceof BitmapDrawable ? new FillDrawable(background) : background;
+        return new LayerDrawable(new Drawable[]{bg, new MetalFrameDrawable(((BitmapDrawable) frame).getBitmap(), config.frameInset("left"), config.frameInset("top"), config.frameInset("right"), config.frameInset("bottom"), dp(border))});
     }
     Drawable panelBackground() { return framed(new ColorDrawable(0xff211c19), 12); }
     Drawable textured(String name, String fallback, int color, int border) {

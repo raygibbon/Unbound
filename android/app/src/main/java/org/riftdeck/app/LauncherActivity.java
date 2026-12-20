@@ -52,6 +52,7 @@ public final class LauncherActivity extends Activity {
     private final ArrayList<Button> playButtons = new ArrayList<>();
     private TextView selectedNameLabel;
     private Button favouriteButton, optionsButton, settingsHeaderButton;
+    private LinearLayout actionBar;
     private final java.util.HashSet<Integer> controllerDown = new java.util.HashSet<>();
     private boolean busy;
     private boolean gameStarting;
@@ -182,7 +183,7 @@ public final class LauncherActivity extends Activity {
         android.widget.ImageView logo = new android.widget.ImageView(this); logo.setImageDrawable(theme.asset("logo", "branding/logo"));
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); logo.setAdjustViewBounds(true);
         android.widget.FrameLayout.LayoutParams logoLp = new android.widget.FrameLayout.LayoutParams(-2, -1);
-        logoLp.gravity = android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL; logoLp.leftMargin = dp(12);
+        logoLp.gravity = android.view.Gravity.CENTER;
         header.addView(logo, logoLp);
         settingsHeaderButton = new Button(this); settingsHeaderButton.setText("Settings"); styleButton(settingsHeaderButton, false);
         settingsHeaderButton.setOnClickListener(v -> showSection(SCREEN_SETTINGS));
@@ -203,7 +204,7 @@ public final class LauncherActivity extends Activity {
         packActionsButton = new Button(this); packActionsButton.setVisibility(android.view.View.GONE);
 
         // Bottom action bar
-        LinearLayout actionBar = new LinearLayout(this); actionBar.setOrientation(LinearLayout.HORIZONTAL);
+        actionBar = new LinearLayout(this); actionBar.setOrientation(LinearLayout.HORIZONTAL);
         actionBar.setGravity(android.view.Gravity.CENTER_VERTICAL); actionBar.setBackground(theme.panelBackground());
         actionBar.setPadding(dp(10), dp(6), dp(10), dp(6));
         LinearLayout nameCol = new LinearLayout(this); nameCol.setOrientation(LinearLayout.VERTICAL);
@@ -237,6 +238,8 @@ public final class LauncherActivity extends Activity {
     private void showSection(int section) {
         if (section != SCREEN_SETTINGS) section = SCREEN_LIBRARY;
         currentSection = section;
+        if (actionBar != null) actionBar.setVisibility(section == SCREEN_SETTINGS ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (settingsHeaderButton != null) settingsHeaderButton.setVisibility(section == SCREEN_SETTINGS ? android.view.View.GONE : android.view.View.VISIBLE);
         contentPanel.removeAllViews();
         if (section == SCREEN_SETTINGS) {
             LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -258,9 +261,11 @@ public final class LauncherActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); contentPanel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); scroll.addView(panel);
         showLibrary(panel);
-        if (status.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)status.getParent()).removeView(status);
-        status.setTextColor(UnboundTheme.TEXT_MUTED); status.setTextSize(theme.sp(12)); status.setPadding(0, dp(8), 0, 0); panel.addView(status);
-        if (busy) { addButton(panel, cancel); }
+        if (busy) {
+            if (status.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)status.getParent()).removeView(status);
+            status.setTextColor(UnboundTheme.TEXT_MUTED); status.setTextSize(theme.sp(12)); status.setPadding(0, dp(8), 0, 0); panel.addView(status);
+            addButton(panel, cancel);
+        }
     }
 
     private void showHome(LinearLayout panel) {
@@ -341,17 +346,20 @@ public final class LauncherActivity extends Activity {
 
     private void showLibrary(LinearLayout panel) {
         // Filters
+        android.widget.HorizontalScrollView filterScroll = new android.widget.HorizontalScrollView(this);
+        filterScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout filters = new LinearLayout(this); filters.setOrientation(LinearLayout.HORIZONTAL);
         String[] filterLabels = {"All", "Games", "Game Packs", "Favourites", "Recently Played"};
         for (int i = 0; i < filterLabels.length; i++) {
             final int filter = i; Button button = new Button(this); button.setText(filterLabels[i]);
             styleButton(button, false); button.setTextSize(theme.sp(12));
+            button.setMinWidth(0); button.setMinimumWidth(0);
             boolean active = libraryFilter == i; button.setSelected(active);
             if (active) button.setBackground(theme.textured("button_selected", "textures/red", 0xff6c1c13, 6));
             button.setOnClickListener(v -> { libraryFilter = filter; showSection(SCREEN_LIBRARY); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38)); lp.setMargins(0,0,dp(6),0); filters.addView(button, lp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(40)); lp.setMargins(0,0,dp(6),0); filters.addView(button, lp);
         }
-        panel.addView(filters);
+        filterScroll.addView(filters); panel.addView(filterScroll);
 
         EditText librarySearch = new EditText(this); librarySearch.setSingleLine(true); librarySearch.setHint("Search by name or tag");
         librarySearch.setTextColor(UnboundTheme.TEXT); librarySearch.setHintTextColor(UnboundTheme.TEXT_MUTED);
@@ -693,7 +701,7 @@ public final class LauncherActivity extends Activity {
                     else if (code == android.view.KeyEvent.KEYCODE_BUTTON_B) { if (currentSection != SCREEN_LIBRARY) showSection(SCREEN_LIBRARY); else onBackPressed(); }
                     else if (code == android.view.KeyEvent.KEYCODE_BUTTON_X) selectMods();
                     else if (code == android.view.KeyEvent.KEYCODE_BUTTON_Y) { android.view.View focused = getCurrentFocus(); if (focused != null) focused.performLongClick(); }
-                    else { int delta = code == android.view.KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1; int count = Math.max(1, navigation.size()); showSection((currentSection + delta + count) % count); navigation.get(currentSection).requestFocus(); }
+                    else { int count = navigation.size(); if (count > 0) { int delta = code == android.view.KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1; showSection((currentSection + delta + count) % count); navigation.get(currentSection).requestFocus(); } }
                 }
             }
             return true;
@@ -773,29 +781,40 @@ public final class LauncherActivity extends Activity {
         }).setNeutralButton("Reset all", (dialog, which) -> { theme.appearance.reset(); recreate(); }).setNegativeButton("Cancel", null).show();
     }
     private String friendlyName(String kind, ManagedGames.Game game, String current) {
-        if (current != null && !current.isEmpty()) {
-            String lower = current.toLowerCase(java.util.Locale.ROOT);
-            String file = game.wad.getName().toLowerCase(java.util.Locale.ROOT);
-            // If it's just the raw filename, prettify it.
-            if (lower.equals(file)) {
-                String base = current;
-                int dot = base.lastIndexOf('.');
-                if (dot > 0) base = base.substring(0, dot);
-                base = base.replace('_', ' ').replace('-', ' ').trim();
-                if (!base.isEmpty()) {
-                    String[] parts = base.split("\\s+");
-                    StringBuilder out = new StringBuilder();
-                    for (String p : parts) {
-                        if (p.isEmpty()) continue;
-                        if (out.length() > 0) out.append(' ');
-                        out.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1));
-                    }
-                    return out.toString();
+        String raw = current != null ? current : "";
+        String file = game.wad.getName();
+        String lower = raw.toLowerCase(java.util.Locale.ROOT);
+        String fileLower = file.toLowerCase(java.util.Locale.ROOT);
+        if (lower.equals(fileLower) || raw.isEmpty()) {
+            String base = file;
+            int dot = base.lastIndexOf('.');
+            if (dot > 0) base = base.substring(0, dot);
+            String key = base.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+            if ("doom2".equals(key)) return "Doom II";
+            if ("doom".equals(key)) return "Doom";
+            if ("plutonia".equals(key)) return "Final Doom: Plutonia";
+            if ("tnt".equals(key)) return "Final Doom: TNT";
+            if ("heretic".equals(key)) return "Heretic";
+            if ("hexen".equals(key)) return "Hexen";
+            if ("strife1".equals(key) || "strife".equals(key)) return "Strife";
+            if ("chex".equals(key) || "chex3".equals(key)) return "Chex Quest";
+            if ("hacx".equals(key)) return "Hacx";
+            if ("freedoom1".equals(key)) return "Freedoom: Phase 1";
+            if ("freedoom2".equals(key)) return "Freedoom: Phase 2";
+            if ("freedm".equals(key)) return "FreeDM";
+            base = base.replace('_', ' ').replace('-', ' ').trim();
+            if (!base.isEmpty()) {
+                String[] parts = base.split("\\s+");
+                StringBuilder out = new StringBuilder();
+                for (String p : parts) {
+                    if (p.isEmpty()) continue;
+                    if (out.length() > 0) out.append(' ');
+                    out.append(Character.toUpperCase(p.charAt(0))).append(p.substring(1).toLowerCase(java.util.Locale.ROOT));
                 }
+                return out.toString();
             }
-            return current;
         }
-        return game.wad.getName();
+        return raw.isEmpty() ? file : raw;
     }
 
     private void toggleSelectedFavourite() {
