@@ -15,6 +15,33 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
 
 public final class ContentCatalogReconnectTest {
+    @Test public void classifiedReferenceIsSelectedBeforeFingerprintDeduplication() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "catalog-library-" + UUID.randomUUID() + ".db";
+        File databaseFile = context.getDatabasePath(name);
+        ContentCatalog catalog = new ContentCatalog(context, name);
+        try {
+            SQLiteDatabase db = catalog.getWritableDatabase();
+            String fingerprint = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+            db.execSQL("INSERT INTO canonical(id,category,authority,document_id,name,sha256) VALUES(?,?,?,?,?,?)", new Object[]{"unclassified-id", "unclassified", "provider", "a", "DOOM.WAD", fingerprint});
+            db.execSQL("INSERT INTO canonical(id,category,authority,document_id,name,sha256) VALUES(?,?,?,?,?,?)", new Object[]{"game-id", "games", "provider", "b", "DOOM.WAD", fingerprint});
+            db.execSQL("INSERT INTO inventory_classifications VALUES('unclassified-id','unclassified')");
+            db.execSQL("INSERT INTO inventory_classifications VALUES('game-id','games')");
+            ManagedGames.Game hidden = new ManagedGames.Game(new File("DOOM.WAD"), WadInfo.reference(1), "unclassified-id", fingerprint, "content://provider/a", true);
+            ManagedGames.Game game = new ManagedGames.Game(new File("DOOM.WAD"), WadInfo.reference(1), "game-id", fingerprint, "content://provider/b", true);
+            java.util.ArrayList<ManagedGames.Game> visible = LibrarySelection.visibleGames(Arrays.asList(hidden, game),
+                id -> !ContentCatalog.GAMES.equals(catalog.classification(id, ContentCatalog.UNCLASSIFIED)));
+            assertEquals("game-id", LauncherActivity.deduplicateByFingerprint(visible, java.util.Collections.emptySet()).get(0).hash);
+            catalog.classify(Arrays.asList("game-id"), ContentCatalog.MODS);
+            assertEquals(ContentCatalog.MODS, catalog.classification("unclassified-id", ContentCatalog.UNCLASSIFIED));
+        } finally {
+            catalog.close();
+            delete(databaseFile);
+            delete(new File(databaseFile.getPath() + "-journal"));
+            delete(new File(databaseFile.getPath() + "-wal"));
+            delete(new File(databaseFile.getPath() + "-shm"));
+        }
+    }
     @Test public void classificationPersistsAndDoesNotReplaceCanonicalIdentity() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name = "catalog-classification-" + UUID.randomUUID() + ".db";
