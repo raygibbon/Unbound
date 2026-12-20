@@ -87,6 +87,8 @@ public final class LauncherActivity extends Activity {
         if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
         selectedId = state != null ? state.getString("selected_game") : getPreferences(MODE_PRIVATE).getString("selected_game", null);
         selectedPackId = state != null ? state.getString("selected_pack_tile") : getPreferences(MODE_PRIVATE).getString("selected_pack_tile", null);
+        // Older versions could leave a hidden active pack when the base tile was selected.
+        if (selectedId != null && selectedPackId == null) packStore.select(selectedId, "", true);
         if (state != null) { libraryFilter = state.getInt("library_filter", 0); libraryQuery = state.getString("library_query", ""); }
         if (state != null) {
             pendingExport = state.getString("pending_export"); currentSection = state.getInt("section", 0);
@@ -1127,7 +1129,10 @@ public final class LauncherActivity extends Activity {
             if (detailsArtwork != null) detailsArtwork.setImageDrawable(theme.asset("fallback", "icon"));
             if (packActionsButton != null) packActionsButton.setVisibility(android.view.View.GONE);
         } else {
-            if (selectedPackId != null && !selectedPackId.equals(currentPack(game))) selectedPackId = null;
+            if (selectedPackId != null && !selectedPackId.equals(currentPack(game))) {
+                selectedPackId = null;
+                packStore.select(game.hash, "", true);
+            }
             String name = friendlyName("game", game, overrides.name("game", game.hash, game.wad.getName()));
             String pack = selectedPackId != null ? currentPackName(game) : "Base game";
             int modCount = selectedMods(game).size();
@@ -1183,7 +1188,11 @@ public final class LauncherActivity extends Activity {
                 games.clear(); games.addAll(loaded.available);
                 ArrayList<String> available = new ArrayList<>();
                 for (ManagedGames.Game game : (selectedPackId == null ? visibleGames() : games)) available.add(gameId(game));
-                selectedId = LibrarySelection.reconcile(selectedId, available);
+                String reconciled = LibrarySelection.reconcile(selectedId, available);
+                if (!java.util.Objects.equals(selectedId, reconciled)) {
+                    selectedId = reconciled; selectedPackId = null;
+                    if (selectedId != null) packStore.select(selectedId, "", true);
+                }
                 showGames(text);
                 if (contentPanel != null) showSection(currentSection);
                 if (afterRefresh != null) afterRefresh.run();
