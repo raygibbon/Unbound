@@ -49,12 +49,16 @@ final class GamePackStore {
         edit.apply();
     }
     void create(String base, String id, String name, long now) {
+        create(base, id, name, java.util.Collections.emptyList(), now);
+    }
+    void create(String base, String id, String name, List<String> mods, long now) {
         if (!GamePackLibrary.validId(id)) throw new IllegalArgumentException("Invalid pack identity");
         ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + base, ""));
         if (ids.contains(id)) throw new IllegalArgumentException("Pack already exists");
         ids.add(id);
         prefs.edit().putString("pack.ids." + base, ModSelection.encode(ids))
             .putString("pack.name." + base + "." + id, name).putInt("pack.version." + base + "." + id, 1)
+            .putString(modKey(base, id), ModSelection.encode(mods))
             .putString("pack.current." + base, id).putString("selected_pack_tile", id)
             .putLong("pack.created." + base + "." + id, now).putLong("pack.modified." + base + "." + id, now).apply();
     }
@@ -100,6 +104,14 @@ final class GamePackStore {
         prefs.edit().putString("pack.ids." + base, ModSelection.encode(ids))
             .putString("pack.name." + base + "." + id, name).putInt("pack.version." + base + "." + id, 1)
             .putString("pack.current." + base, id).putString(modKey(base, id), ModSelection.encode(mods)).apply();
+    }
+    void update(String base, String id, String name, List<String> mods, long now) {
+        if (!GamePackLibrary.validId(id) || !ModSelection.decode(prefs.getString("pack.ids." + base, "")).contains(id))
+            throw new IllegalArgumentException("Pack is unavailable");
+        prefs.edit().putString("pack.name." + base + "." + id, name)
+            .putString(modKey(base, id), ModSelection.encode(mods))
+            .putInt("pack.version." + base + "." + id, 1)
+            .putLong("pack.modified." + base + "." + id, now).apply();
     }
     void renameOrDuplicate(String base, String original, String id, String name, boolean duplicate, String sourceMods, long now) {
         String sourceOptions = "options." + base + "." + original;

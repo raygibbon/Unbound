@@ -82,6 +82,8 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 - Device authorization is required for connected tests. Game files and suitable test devices have not been established.
 - Preserve the existing data and the changes in commit `95e77ec96` during migration.
 
+- Pack builder creation and editing now persist pack identity, name and ordered mod selection in a single preference update; the host regression suite passed (`build/unbound-pack-atomic-host.log`). Pack persistence still needs catalogue consolidation.
+
 ## Exact next action
 
 Continue Unbound 0.9 Phase 1: finish unifying catalogue and pack reads, complete catalogue and pack persistence consolidation and dependency handling. Validate schema v9, async refresh and migration on Android when available. Continue U02–U11 and record tests and commits as work proceeds.

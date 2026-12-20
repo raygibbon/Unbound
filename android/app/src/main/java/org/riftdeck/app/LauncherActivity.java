@@ -829,11 +829,9 @@ public final class LauncherActivity extends Activity {
         try {
             String base = gameId(game);
             if (editing) {
-                packStore.renameOrDuplicate(base, packId, packId, name, false, ModSelection.encode(mods), System.currentTimeMillis());
-                packStore.saveMods(base, packId, mods, System.currentTimeMillis());
+                packStore.update(base, packId, name, mods, System.currentTimeMillis());
             } else {
-                packStore.create(base, packId, name, System.currentTimeMillis());
-                packStore.saveMods(base, packId, mods, System.currentTimeMillis());
+                packStore.create(base, packId, name, mods, System.currentTimeMillis());
             }
             libraryFilter = 0; libraryQuery = ""; libraryTag = ""; libraryScrollY = 0;
             selectPack(game, packId);

@@ -77,8 +77,9 @@ public final class GamePackStoreHostTest {
         GamePackStore store2 = new GamePackStore(prefs2);
         String base2 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         String builderId = GamePackLibrary.newPackId();
-        store2.create(base2, builderId, "Builder Pack", 10);
-        store2.saveMods(base2, builderId, Arrays.asList("m1/mod.pk3", "m2/mod.pk3"), 11);
+        store2.create(base2, builderId, "Builder Pack", Arrays.asList("m1/mod.pk3", "m2/mod.pk3"), 10);
+        store2.update(base2, builderId, "Updated Pack", Arrays.asList("m1/mod.pk3", "m2/mod.pk3"), 11);
+        if (!"Updated Pack".equals(store2.name(base2, builderId))) throw new AssertionError("builder update");
         store2.select(base2, builderId, false);
         GamePackStore.LaunchSelection built = store2.launchSelection(base2);
         if (!built.packId.equals(builderId) || !built.mods.equals(Arrays.asList("m1/mod.pk3", "m2/mod.pk3")))
