@@ -95,20 +95,20 @@ final class LibraryRepository {
     ScanReport scanFolders(java.util.List<Uri> folders, android.os.CancellationSignal cancellation, ContentCatalog.Progress progress) {
         ScanReport report = new ScanReport();
         for (Uri tree : folders) {
-            if (cancellation.isCanceled()) break;
+            if (cancellation.isCanceled() || Thread.currentThread().isInterrupted()) break;
             try {
                 ContentCatalog.ScanStats stats = catalog.scan(tree, cancellation, progress);
                 report.added += stats.added; report.updated += stats.updated; report.relocated += stats.relocated;
                 report.duplicates += stats.duplicates; report.missing += stats.missing;
             } catch (Exception e) {
-                if (!cancellation.isCanceled()) { report.errors.add(tree + ": " + errorMessage(e)); report.inaccessible++; }
+                if (!cancellation.isCanceled() && !Thread.currentThread().isInterrupted()) { report.errors.add(tree + ": " + errorMessage(e)); report.inaccessible++; }
             }
         }
-        if (!cancellation.isCanceled()) try {
+        if (!cancellation.isCanceled() && !Thread.currentThread().isInterrupted()) try {
             ContentCatalog.Revalidation result = catalog.revalidateIndividuals(cancellation);
             report.availableIndividuals = result.available; report.inaccessible += result.inaccessible;
-        } catch (Exception e) { if (!cancellation.isCanceled()) report.errors.add(errorMessage(e)); }
-        report.cancelled = cancellation.isCanceled();
+        } catch (Exception e) { if (!cancellation.isCanceled() && !Thread.currentThread().isInterrupted()) report.errors.add(errorMessage(e)); }
+        report.cancelled = cancellation.isCanceled() || Thread.currentThread().isInterrupted();
         return report;
     }
     private static String errorMessage(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
@@ -197,9 +197,11 @@ final class LibraryRepository {
     }
     int packReferenceCount(String identity, boolean baseGame) {
         int count = 0;
-        for (String base : packBaseIdsIfReady()) for (GamePackLibrary.Pack pack : packsIfReady(base)) {
-            if (baseGame ? base.equals(identity) : referencesMod(pack, identity)) count++;
-        }
+        HashMap<String, ArrayList<GamePackLibrary.Pack>> loaded = packCache.peek();
+        if (loaded == null) return 0;
+        for (java.util.Map.Entry<String, ArrayList<GamePackLibrary.Pack>> entry : loaded.entrySet())
+            for (GamePackLibrary.Pack pack : entry.getValue())
+                if (baseGame ? entry.getKey().equals(identity) : referencesMod(pack, identity)) count++;
         return count;
     }
     private static boolean referencesMod(GamePackLibrary.Pack pack, String identity) {
@@ -241,15 +243,19 @@ final class LibraryRepository {
     void setExcludedBulk(java.util.List<String> categories, java.util.List<String> ids, boolean excluded) {
         catalog.setExcludedBulk(categories, ids, excluded);
     }
-    private boolean hidden(String category, String id) {
-        return isExcluded(category, id) || !category.equals(classification(id, category));
+    private static boolean hidden(Inventory loaded, String category, String id) {
+        String classification = loaded.classifications.get(id);
+        return loaded.excluded.contains(category + ":" + id) || (classification != null && !category.equals(classification));
     }
     Snapshot games(Set<String> preserve) {
         packCache.get();
-        ArrayList<ManagedGames.Game> inventory = inventory();
+        return games(cache.get(), preserve);
+    }
+    private Snapshot games(Inventory loaded, Set<String> preserve) {
+        ArrayList<ManagedGames.Game> inventory = inventory(loaded, false);
         ArrayList<ManagedGames.Game> candidates = LibrarySelection.availableGames(inventory);
         ArrayList<ManagedGames.Game> visible = LibrarySelection.deduplicateByFingerprint(
-            LibrarySelection.visibleGames(candidates, id -> hidden(ContentCatalog.GAMES, id)), preserve);
+            LibrarySelection.visibleGames(candidates, id -> hidden(loaded, ContentCatalog.GAMES, id)), preserve);
         ArrayList<ManagedGames.Game> available = LibrarySelection.deduplicateByFingerprint(candidates, preserve);
         HashSet<String> present = new HashSet<>();
         for (ManagedGames.Game item : available) present.add(item.hash);
@@ -264,8 +270,9 @@ final class LibraryRepository {
         return PackResolution.manifest(name, base, selected, mods(preserve, false));
     }
     PackResolution resolvePack(PackManifest manifest) throws java.io.IOException {
-        return PackResolution.resolve(manifest, games(java.util.Collections.emptySet()).visible,
-            mods(java.util.Collections.emptySet(), false));
+        Inventory loaded = cache.get();
+        return PackResolution.resolve(manifest, games(loaded, java.util.Collections.emptySet()).visible,
+            mods(loaded, java.util.Collections.emptySet(), false));
     }
     ArrayList<ManagedGames.Game> mods(Set<String> preserve, boolean visibleOnly) {
         return mods(cache.get(), preserve, visibleOnly);
@@ -275,7 +282,7 @@ final class LibraryRepository {
     }
     private ArrayList<ManagedGames.Game> mods(Inventory loaded, Set<String> preserve, boolean visibleOnly) {
         ArrayList<ManagedGames.Game> candidates = LibrarySelection.availableGames(inventory(loaded, true));
-        if (visibleOnly) candidates = LibrarySelection.visibleGames(candidates, id -> hidden(ContentCatalog.MODS, id));
+        if (visibleOnly) candidates = LibrarySelection.visibleGames(candidates, id -> hidden(loaded, ContentCatalog.MODS, id));
         return LibrarySelection.deduplicateByFingerprint(candidates, preserve);
     }
 }

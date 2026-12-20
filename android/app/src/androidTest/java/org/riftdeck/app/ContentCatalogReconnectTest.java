@@ -69,6 +69,11 @@ public final class ContentCatalogReconnectTest {
             LibraryRepository.ScanReport report = repo.scanFolders(java.util.Collections.emptyList(), cancelled, (dirs, files) -> { });
             assertTrue(report.cancelled);
             assertTrue(report.errors.isEmpty());
+            Thread.currentThread().interrupt();
+            try {
+                report = repo.scanFolders(java.util.Collections.emptyList(), new android.os.CancellationSignal(), (dirs, files) -> { });
+                assertTrue(report.cancelled);
+            } finally { Thread.interrupted(); }
             assertEquals(java.util.Collections.singletonList(identity), repo.packBaseIdsIfReady());
             assertEquals(Arrays.asList("first/a.pk3", "second/b.pk3"), repo.packsIfReady(identity).get(0).mods);
             assertEquals(100L, repo.lastPlayed(packId));
