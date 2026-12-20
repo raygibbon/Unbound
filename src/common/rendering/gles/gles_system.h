@@ -128,6 +128,7 @@ namespace OpenGLESRenderer
 	extern RenderContextGLES gles;
 
 	void InitGLES();
+    bool GLESHasExtension(const char *name);
 }
 
 #ifdef _MSC_VER

@@ -77,12 +77,7 @@ bool IsShaderCacheActive()
 #ifdef __ANDROID__
     if (!cacheChecked) {
         cacheChecked = true;
-        const char *extensions = (const char *)glGetString(GL_EXTENSIONS);
-        const char *token = "GL_OES_get_program_binary";
-        const char *found = extensions ? strstr(extensions, token) : nullptr;
-        bool exact = found && (found == extensions || found[-1] == ' ') &&
-            (found[strlen(token)] == 0 || found[strlen(token)] == ' ');
-        if (exact) {
+        if (GLESHasExtension("GL_OES_get_program_binary")) {
             getBinary = (GetBinaryProc)SDL_GL_GetProcAddress("glGetProgramBinaryOES");
             setBinary = (SetBinaryProc)SDL_GL_GetProcAddress("glProgramBinaryOES");
             GLint formats = 0;

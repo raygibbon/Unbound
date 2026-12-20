@@ -101,6 +101,21 @@ static void CollectExtensions()
 {
 	// Extension capabilities belong to the current context.
 	m_Extensions.Clear();
+#ifdef __ANDROID__
+    // GLES 3 contexts expose their extension list through indexed queries.
+    const char *version = (const char *)glGetString(GL_VERSION);
+    int major = 0;
+    if (version && sscanf(version, "OpenGL ES %d", &major) == 1 && major >= 3) {
+        if (glGetStringi) {
+            GLint count = 0; glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+            for (GLint i = 0; i < count; ++i) {
+                const char *extension = (const char *)glGetStringi(GL_EXTENSIONS, i);
+                if (extension) m_Extensions.Push(FString(extension));
+            }
+        }
+        return;
+    }
+#endif
 	const char* supported = (char*)glGetString(GL_EXTENSIONS);
 
 	if (nullptr != supported)
@@ -133,6 +148,7 @@ static bool CheckExtension(const char* ext)
 
 namespace OpenGLESRenderer
 {
+    bool GLESHasExtension(const char *name) { return CheckExtension(name); }
 	RenderContextGLES gles;
 
 	void InitGLES()

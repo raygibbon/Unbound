@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <list>
 #include <map>
 #include <memory>
@@ -33,8 +34,10 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         auto it = entries_.find(key);
         if (it == entries_.end()) return {};
-        lru_.splice(lru_.end(), lru_, it->second.order);
-        dirty_ = true; changedAt_ = std::chrono::steady_clock::now(); changed_.notify_one();
+        if (std::next(it->second.order) != lru_.end()) {
+            lru_.splice(lru_.end(), lru_, it->second.order);
+            dirty_ = true; changedAt_ = std::chrono::steady_clock::now(); changed_.notify_one();
+        }
         return it->second.value;
     }
     void put(const std::string& key, uint32_t format, std::vector<uint8_t> data) {

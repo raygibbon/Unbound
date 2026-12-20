@@ -18,6 +18,8 @@ int main(int argc, char** argv) {
         cache.put(key(128), 128, {42});
         assert(cache.get(key(0)) && !cache.get(key(1)) && cache.get(key(128)));
         cache.put("invalid", 0, {1});
+        cache.put(key(500), 0, std::vector<uint8_t>(ShaderBinaryCache::maxBinary + 1));
+        assert(!cache.get(key(500)));
         assert(!std::filesystem::exists(path)); // No per-shader write.
     }
     {
@@ -45,5 +47,6 @@ int main(int argc, char** argv) {
     { ShaderBinaryCache cache(path, 60000); cache.waitLoaded(); int found = 0;
       for (int i = 0; i < 400; ++i) { if (cache.get(key(i))) ++found; }
       assert(found == 128); }
+    { ShaderBinaryCache cache("/dev/null/programs", 1); cache.waitLoaded(); cache.put(key(1), 1, {1}); }
     std::cout << "PASS: deferred shader cache, LRU, warm reload and corrupt fallback\n";
 }
