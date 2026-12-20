@@ -23,6 +23,7 @@ public final class GameActivity extends SDLActivity {
     private String documentIwad;
     private String[] documentMods;
     private String startupError;
+    private String[] launchArguments;
     /** Called from the native SDL thread before it exits after a fatal error. */
     public void reportNativeFatal(String detail) {
         android.util.Log.e("RiftDeck", "session=" + session + " phase=FAILED: " + detail);
@@ -97,6 +98,17 @@ public final class GameActivity extends SDLActivity {
             documentError = e.getMessage() == null ? e.toString() : e.getMessage();
             if (startupError == null) startupError = "Cannot open content: " + documentError;
         }
+        if (startupError == null) {
+            try {
+                String iwad = documentIwad != null ? documentIwad : getIntent().getStringExtra("iwad");
+                String[] mods = documentMods != null ? documentMods : getIntent().getStringArrayExtra("mods");
+                launchArguments = EngineArguments.build(iwad, mods, getIntent().getStringExtra("config"),
+                    getIntent().getStringExtra("saves"), getIntent().getStringArrayExtra("touch_options"),
+                    getIntent().getStringArrayExtra("profile_options"));
+            } catch (RuntimeException | LinkageError e) {
+                startupError = "Invalid engine launch: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+            }
+        }
         super.onCreate(state);
         if (startupError != null || SDLActivity.mBrokenLibraries) {
             reportNativeFatal(startupError != null ? startupError : "Unable to initialize engine libraries; check the installation and try again.");
@@ -127,15 +139,8 @@ public final class GameActivity extends SDLActivity {
     }
     @Override protected String[] getLibraries() { return new String[]{"SDL2", "openal", "main"}; }
     @Override protected String[] getArguments() {
-        String iwad = documentIwad != null ? documentIwad : getIntent().getStringExtra("iwad");
-        String config = getIntent().getStringExtra("config");
-        String saves = getIntent().getStringExtra("saves");
-        String[] mods = documentMods != null ? documentMods : getIntent().getStringArrayExtra("mods");
-        String[] withRenderer = EngineArguments.build(iwad, mods, config, saves,
-            getIntent().getStringArrayExtra("touch_options"),
-            getIntent().getStringArrayExtra("profile_options"));
-        android.util.Log.i("RiftDeck", "session=" + session + " effective launch arguments=" + java.util.Arrays.toString(withRenderer));
-        return withRenderer;
+        android.util.Log.i("RiftDeck", "session=" + session + " effective launch arguments=" + java.util.Arrays.toString(launchArguments));
+        return launchArguments;
     }
     @Override protected void onPause() {
         // release all held touch/controller input before backgrounding

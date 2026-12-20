@@ -22,6 +22,8 @@ public final class NativeLaunchTest {
         String[] withoutOptions = EngineArguments.build("/game.wad", null, "/cfg", "/saves", null, null);
         if (!Arrays.equals(withoutOptions, new String[]{"-iwad", "/game.wad", "-config", "/cfg", "-savedir", "/saves", "+vid_preferbackend", "2"}))
             throw new AssertionError(Arrays.toString(withoutOptions));
+        try { EngineArguments.build("", new String[0], "/cfg", "/saves", null, null); throw new AssertionError("invalid full launch accepted"); }
+        catch (IllegalArgumentException expectedError) { }
         System.out.println("PASS: JNI ordered launch arguments and Unicode roundtrip");
     }
 }
