@@ -481,6 +481,18 @@ final class ContentCatalog extends SQLiteOpenHelper {
     private static void createIndividuals(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE individual (uri TEXT NOT NULL, category TEXT NOT NULL, document_id TEXT NOT NULL, name TEXT NOT NULL, size INTEGER, canonical_id TEXT NOT NULL, available INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(uri, category))");
     }
+    /** Registers a provider document after retaining access and reading its metadata. */
+    String registerDocument(Uri uri, String category, String expectedCanonicalId, CancellationSignal cancel) throws IOException {
+        resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        String name; long size;
+        try (Cursor c = resolver.query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME,
+                android.provider.OpenableColumns.SIZE}, null, null, null)) {
+            if (c == null || !c.moveToFirst()) throw new IOException("Cannot read selected document metadata");
+            name = c.getString(0); size = c.isNull(1) ? -1 : c.getLong(1);
+        }
+        long[] metadata = documentMetadata(uri);
+        return addFile(uri, category, name, size, metadata[1], expectedCanonicalId, cancel);
+    }
     String addFile(Uri uri, String category, String name, long size) throws IOException {
         return addFile(uri, category, name, size, -1, null, null);
     }

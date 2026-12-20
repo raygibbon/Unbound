@@ -92,6 +92,9 @@ final class LibraryRepository {
         if (root != null) { report.totalBytes = root.getTotalSpace(); report.usableBytes = root.getUsableSpace(); }
         return report;
     }
+    void registerDocument(Uri uri, String category, String expectedId, android.os.CancellationSignal cancellation) throws java.io.IOException {
+        catalog.registerDocument(uri, category, expectedId, cancellation);
+    }
     ScanReport scanFolders(java.util.List<Uri> folders, android.os.CancellationSignal cancellation, ContentCatalog.Progress progress) {
         ScanReport report = new ScanReport();
         for (Uri tree : folders) {

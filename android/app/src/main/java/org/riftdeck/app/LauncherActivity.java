@@ -4,11 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.DocumentsContract;
-import android.provider.OpenableColumns;
 import android.util.Log;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -22,7 +19,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InterruptedIOException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -593,9 +589,7 @@ public final class LauncherActivity extends Activity {
             for (Uri uri : uris) {
                 if (cancelImport.get()) break;
                 try {
-                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                Source source = querySource(uri);
-                    catalog.addFile(uri, category, source.name, source.size, source.modified, null, scanCancel); count++;
+                    libraryRepository.registerDocument(uri, category, null, scanCancel); count++;
                 } catch (Exception e) {
                     if (!cancelImport.get()) errors.add(message(e));
                     break;
@@ -1011,82 +1005,6 @@ public final class LauncherActivity extends Activity {
                 " (" + report.availableIndividuals + " individual documents available)." +
                 (report.errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", report.errors));
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(result); } });
-        });
-    }
-    private static final class Source {
-        final Uri uri; final String name; final long size, modified;
-        Source(Uri uri, String name, long size) { this(uri, name, size, -1); }
-        Source(Uri uri, String name, long size, long modified) {
-            this.uri = uri; this.name = name; this.size = size; this.modified = modified;
-        }
-    }
-    private Source querySource(Uri uri) throws IOException {
-        String[] projection = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
-        try (Cursor c = getContentResolver().query(uri, projection, null, null, null)) {
-            if (c == null || !c.moveToFirst()) throw new IOException("Cannot read selected document metadata");
-            long modified = -1;
-            try (Cursor document = getContentResolver().query(uri,
-                new String[]{DocumentsContract.Document.COLUMN_LAST_MODIFIED}, null, null, null)) {
-                if (document != null && document.moveToFirst() && !document.isNull(0))
-                    modified = document.getLong(0);
-            } catch (IllegalArgumentException ignored) {
-                // Providers without document metadata are hashed without cache reuse.
-            }
-            return new Source(uri, c.getString(0), c.isNull(1) ? -1 : c.getLong(1), modified);
-        }
-    }
-    private ArrayList<Source> folderSources(Uri tree) throws IOException {
-        ArrayList<Source> result = new ArrayList<>();
-        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-        String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_LAST_MODIFIED};
-        try (Cursor c = getContentResolver().query(children, columns, null, null, null)) {
-            if (c == null) throw new IOException("Cannot read selected folder");
-            while (c.moveToNext()) {
-                String id = c.getString(0), name = c.getString(1), type = c.getString(3);
-                if (id != null && name != null && ManagedGames.supportedName(name) &&
-                    !DocumentsContract.Document.MIME_TYPE_DIR.equals(type))
-                    result.add(new Source(DocumentsContract.buildDocumentUriUsingTree(tree, id), name,
-                        c.isNull(2) ? -1 : c.getLong(2), c.isNull(4) ? -1 : c.getLong(4)));
-            }
-        }
-        return result;
-    }
-    private void importSources(Uri tree, ArrayList<Uri> selected, boolean mods) {
-        cancelImport.set(false); busy = true; showGames("Reading selected documents…");
-        background.execute(() -> {
-            int imported = 0; ArrayList<String> errors = new ArrayList<>();
-            try {
-                ArrayList<Source> sources = new ArrayList<>();
-                if (tree != null) sources.addAll(folderSources(tree));
-                else for (Uri uri : selected) {
-                    try { sources.add(querySource(uri)); } catch (Exception e) { errors.add(message(e)); }
-                }
-                if (sources.isEmpty()) errors.add("No WAD or PK3 game files found");
-                for (Source source : sources) {
-                    if (cancelImport.get()) { errors.add("Import cancelled"); break; }
-                    try (InputStream in = getContentResolver().openInputStream(source.uri)) {
-                        if (in == null) throw new IOException("Cannot open document");
-                        final long[] last = {0};
-                        ManagedGames.Progress progress = bytes -> {
-                            if (cancelImport.get()) throw new InterruptedIOException("Import cancelled");
-                            if (bytes - last[0] >= 1024 * 1024) {
-                                last[0] = bytes;
-                                runOnUiThread(() -> { if (!isDestroyed()) status.setText("Importing " + source.name + ": " + (bytes / 1048576) + " MB"); });
-                            }
-                        };
-                        ManagedGames.Game game = mods ? ManagedGames.importMod(modLibrary(), source.name, in, source.size, progress)
-                            : ManagedGames.importGame(library(), source.name, in, source.size, progress);
-                        Log.i(TAG, "Imported " + game.wad.getName() + ", " + game.info.size + " bytes, preliminary identification " + game.info.name + ", SHA-256 " + game.hash);
-                        imported++;
-                    } catch (Exception e) { errors.add(source.name + ": " + message(e)); }
-                    if (cancelImport.get()) break;
-                }
-            } catch (Exception e) { errors.add(message(e)); }
-            final String result = "Imported or verified " + imported + (mods ? " mod(s)." : " game(s).") +
-                (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
-            runOnUiThread(() -> { if (!isDestroyed()) { busy = false; refresh(result); } });
         });
     }
     private SeekBar settingSlider(LinearLayout panel, String label, int min, int max, int value) { return settingSlider(panel, label, min, max, value, "%"); }
@@ -1996,9 +1914,7 @@ public final class LauncherActivity extends Activity {
             background.execute(() -> {
                 String error = null;
                 try {
-                    getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    Source source = querySource(uri);
-                    catalog.addFile(uri, category, source.name, source.size, source.modified, expectedId, scanCancel);
+                    libraryRepository.registerDocument(uri, category, expectedId, scanCancel);
                 } catch (Exception e) { error = message(e); }
                 String problem = error;
                 runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(problem == null ?
