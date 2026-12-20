@@ -60,6 +60,10 @@ public final class GamePackStoreHostTest {
         if (store.select(base, copy, true)) throw new AssertionError("missing pack selected");
         store.importPack(base, copy, "Imported", Arrays.asList("x/mod.pk3"));
         if (!copy.equals(store.current(base)) || !store.mods(base, copy).equals(Arrays.asList("x/mod.pk3"))) throw new AssertionError("import");
+        if (!store.select(base, "", true)) throw new AssertionError("base selection failed");
+        if (!store.launchSelection(base).packId.isEmpty() || !store.current(base).isEmpty() || prefs.getString("selected_pack_tile", null) != null)
+            throw new AssertionError("base selection retained pack");
+        if (!store.select(base, copy, true)) throw new AssertionError("imported pack selection failed");
         GamePackStore.LaunchSelection launch = store.launchSelection(base);
         if (!launch.packId.equals(copy) || !launch.mods.equals(Arrays.asList("x/mod.pk3"))) throw new AssertionError("launch snapshot");
         prefs.values.put("pack.version." + base + "." + copy, 99);

@@ -1870,7 +1870,8 @@ public final class LauncherActivity extends Activity {
     }
     private static String gameId(ManagedGames.Game game) { return game.hash; }
     private void selectGame(ManagedGames.Game game) {
-        selectedPackId = null; selectedId = gameId(game); getPreferences(MODE_PRIVATE).edit().putString("selected_game", selectedId).remove("selected_pack_tile").apply();
+        if (!packStore.select(gameId(game), "", true)) return;
+        selectedPackId = null; selectedId = gameId(game);
         play.setEnabled(!busy && game.available && !game.info.needsBase); updateLaunchSummary();
     }
     private void selectPack(ManagedGames.Game game, String id) {
@@ -2350,9 +2351,9 @@ public final class LauncherActivity extends Activity {
                 String id = GamePackLibrary.newPackId();
                 packStore.importPack(selection.base, id, result.name, selection.mods);
                 libraryFilter = 0; libraryQuery = ""; libraryTag = ""; libraryScrollY = 0; currentSection = SCREEN_LIBRARY;
-                refreshPacks("Imported pack: " + result.name, () -> {
-                    for (ManagedGames.Game game : games) if (selection.base.equals(game.hash)) { selectPack(game, id); break; }
-                });
+                if (!packStore.select(selection.base, id, true)) { showGames("Imported pack could not be selected."); return; }
+                selectedId = selection.base; selectedPackId = id;
+                refresh("Imported pack: " + result.name);
             });
         });
     }
