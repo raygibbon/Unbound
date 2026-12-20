@@ -1,0 +1,19 @@
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -285,11 +285,15 @@
+ # Update gitinfo.h
+ 
+-add_custom_target( revision_check
++set(RIFTDECK_REVISION_HEADER "${CMAKE_BINARY_DIR}/gitinfo.h")
++add_custom_command(
++	OUTPUT "${RIFTDECK_REVISION_HEADER}"
+ 	COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/UpdateRevision.cmake" "${CMAKE_BINARY_DIR}/gitinfo.h"
+-	BYPRODUCTS "${CMAKE_BINARY_DIR}/gitinfo.h"
++	DEPENDS "${CMAKE_SOURCE_DIR}/.riftdeck-staged"
+ 	WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
++	VERBATIM
+ )
++add_custom_target(revision_check DEPENDS "${RIFTDECK_REVISION_HEADER}")
+ 
+ # required libraries
+ 

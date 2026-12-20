@@ -47,6 +47,8 @@
 #include "filesystem.h"
 #include "fs_findfile.h"
 #include "g_game.h"
+#include "riftdeck/rift_touch.h"
+#include "riftdeck/unbound_aim.h"
 #include "g_hub.h"
 #include "g_levellocals.h"
 #include "gi.h"
@@ -236,6 +238,9 @@ CVAR (Int,  nametagcolor,  CR_GOLD, CVAR_ARCHIVE);
 CVAR (Bool, demo_compress, true,    CVAR_ARCHIVE|CVAR_GLOBALCONFIG);
 
 CVAR (Bool,  cl_run,     false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE); // Always run?
+CVAR (Int, unbound_aim_mode, 1, CVAR_GLOBALCONFIG|CVAR_ARCHIVE); // 0 classic, 1 freelook
+CVAR (Float, unbound_freelook_autoaim, 35.f, CVAR_GLOBALCONFIG|CVAR_ARCHIVE);
+EXTERN_CVAR (Float, autoaim)
 CVAR (Bool,  freelook,   true,  CVAR_GLOBALCONFIG|CVAR_ARCHIVE); // Always mlook?
 CVAR (Bool,  lookstrafe, false, CVAR_GLOBALCONFIG|CVAR_ARCHIVE); // Always strafe with mouse?
 CVAR (Float, m_forward,  1.f,   CVAR_GLOBALCONFIG|CVAR_ARCHIVE);
@@ -643,6 +648,40 @@ ADD_STAT (digital)
 //
 void G_BuildTiccmd (usercmd_t *cmd)
 {
+	// Keep the Android pitch boundary authoritative regardless of individual bindings.
+#ifdef __ANDROID__
+	static int previousAimMode = -1;
+	const int aimMode = !demoplayback && unbound_aim_mode == 0 ? 0 : 1;
+	AActor *aimPlayer = players[consoleplayer].mo;
+	const bool offLevel = aimPlayer && aimPlayer->Angles.Pitch != nullAngle && !players[consoleplayer].centering;
+	if (!demoplayback && unbound_aim_centre(previousAimMode, aimMode, offLevel)) {
+		LocalViewPitch = 0;
+		Net_WriteInt8(DEM_CENTERVIEW);
+	}
+	previousAimMode = demoplayback ? -1 : aimMode;
+	if (!demoplayback && freelook != (aimMode != 0)) freelook = aimMode != 0;
+	// Local settings must not be defeated by stale single-player server flags.
+	// Multiplayer rules remain authoritative on the server.
+	const int adjustedFlags = unbound_aim_freelook_flags(aimMode, netgame, demoplayback, dmflags, DF_NO_FREELOOK, DF_YES_FREELOOK);
+	const int adjustedFlags2 = unbound_aim_autoaim_flags(netgame, demoplayback, dmflags2, DF2_NOAUTOAIM);
+	if (dmflags != adjustedFlags) dmflags = adjustedFlags;
+	if (dmflags2 != adjustedFlags2) dmflags2 = adjustedFlags2;
+	float desiredAutoaim = aimMode == 0 ? 35.f : clamp<float>(unbound_freelook_autoaim, 0.f, 35.f);
+	if (!demoplayback && autoaim != desiredAutoaim) autoaim = desiredAutoaim;
+	// Treat a changed in-game selection as an explicit per-profile override.
+	static int savedAimMode = -1, savedAutoaim = -1;
+	int requestedAutoaim = int(clamp<float>(unbound_freelook_autoaim, 0.f, 35.f) + 0.5f);
+	if (demoplayback) savedAimMode = -1;
+	else if (savedAimMode < 0) { savedAimMode = aimMode; savedAutoaim = requestedAutoaim; }
+	else if (menuactive == MENU_Off && (savedAimMode != aimMode || savedAutoaim != requestedAutoaim)) {
+		RiftDeckTouch::SaveAimSettings(aimMode, float(requestedAutoaim), savedAimMode != aimMode,
+			savedAutoaim != requestedAutoaim, false);
+		savedAimMode = aimMode; savedAutoaim = requestedAutoaim;
+	}
+#else
+	const int aimMode = 1;
+#endif
+
 	usercmd_t *base;
 
 	base = G_BaseTiccmd();
@@ -652,7 +691,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	buttonMap.GetAxes();
 
 	strafe = buttonMap.ButtonDown(Button_Strafe);
-	speed = buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run;
+	speed = (buttonMap.ButtonDown(Button_Speed) ^ (int)cl_run) || RiftDeckTouch::Running();
 
 	// buttons
 	if (buttonMap.ButtonDown(Button_Attack))     cmd->buttons |= BT_ATTACK;
@@ -668,12 +707,13 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	if (buttonMap.ButtonDown(Button_User3))      cmd->buttons |= BT_USER3;
 	if (buttonMap.ButtonDown(Button_User4))      cmd->buttons |= BT_USER4;
 
-	if (buttonMap.ButtonDown(Button_Speed))      cmd->buttons |= BT_SPEED;
+	if (buttonMap.ButtonDown(Button_Speed) || RiftDeckTouch::Running()) cmd->buttons |= BT_SPEED;
 	if (buttonMap.ButtonDown(Button_Strafe))     cmd->buttons |= BT_STRAFE;
 	if (buttonMap.ButtonDown(Button_MoveRight))  cmd->buttons |= BT_MOVERIGHT;
 	if (buttonMap.ButtonDown(Button_MoveLeft))   cmd->buttons |= BT_MOVELEFT;
-	if (buttonMap.ButtonDown(Button_LookDown))   cmd->buttons |= BT_LOOKDOWN;
-	if (buttonMap.ButtonDown(Button_LookUp))     cmd->buttons |= BT_LOOKUP;
+	if (aimMode && buttonMap.ButtonDown(Button_LookDown)) cmd->buttons |= BT_LOOKDOWN;
+	if (aimMode && buttonMap.ButtonDown(Button_LookUp)) cmd->buttons |= BT_LOOKUP;
+	if (!aimMode) cmd->buttons &= ~(BT_LOOKDOWN | BT_LOOKUP);
 	if (buttonMap.ButtonDown(Button_Back))       cmd->buttons |= BT_BACK;
 	if (buttonMap.ButtonDown(Button_Forward))    cmd->buttons |= BT_FORWARD;
 	if (buttonMap.ButtonDown(Button_Right))      cmd->buttons |= BT_RIGHT;
@@ -788,7 +828,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	{
 		side -= i_axis_side;
 	}
-	else if (buttonMap.ButtonDown(Button_Klook))
+	else if (aimMode && buttonMap.ButtonDown(Button_Klook))
 	{
 		if (HELD(BT_FORWARD)) G_AddViewPitch(lookspeed[speed]);
 		if (HELD(BT_BACK))    G_AddViewPitch(-lookspeed[speed]);
@@ -812,7 +852,7 @@ void G_BuildTiccmd (usercmd_t *cmd)
 #undef HELD
 
 	// Handle mice.
-	if (!buttonMap.ButtonDown(Button_Mlook) && !freelook)
+	if (aimMode && !buttonMap.ButtonDown(Button_Mlook) && !freelook)
 	{
 		forward += RoundHalfEven(mousey * m_forward); // why round to even?
 	}
@@ -924,6 +964,12 @@ static int LookAdjust(int look)
 
 void G_AddViewPitch (int look, bool mouse)
 {
+#ifdef __ANDROID__
+	if (!demoplayback) {
+		look = unbound_aim_pitch(unbound_aim_mode, look);
+		if (unbound_aim_mode == 0) { LocalViewPitch = 0; return; }
+	}
+#endif
 	if (gamestate == GS_TITLELEVEL)
 	{
 		return;

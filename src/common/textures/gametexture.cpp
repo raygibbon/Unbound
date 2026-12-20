@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** gametexture.cpp
 **
@@ -320,6 +321,9 @@ bool FGameTexture::ShouldExpandSprite()
 
 void FGameTexture::SetupSpriteData()
 {
+#ifdef __ANDROID__
+    RiftPerfGLScope riftScope(RP_SPRITE_SETUP, "gametexture.cpp:FGameTexture::SetupSpriteData");
+#endif
 	// Since this is only needed for real sprites it gets allocated on demand.
 	// It also allocates from the image memory arena because it has the same lifetime and to reduce maintenance.
 	if (spi == nullptr) spi = (SpritePositioningInfo*)ImageArena.Alloc(2 * sizeof(SpritePositioningInfo));

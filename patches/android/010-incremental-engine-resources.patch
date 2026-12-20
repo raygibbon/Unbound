@@ -1,0 +1,93 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -105,7 +105,7 @@
+ 
+ 	add_custom_command( OUTPUT ${ZDOOM_OUTPUT_DIR}/${PK3_NAME}
+ 		COMMAND zipdir -udf ${PK3_ZIPDIR_OPTIONS} ${ZDOOM_OUTPUT_DIR}/${PK3_NAME} ${ARGN}
+-		DEPENDS zipdir )
++		DEPENDS zipdir VERBATIM )
+ 
+ 	# Create a list of source files for this PK3, for use in the IDE
+ 	# Phase 1: Create a list of all source files for this PK3 archive, except
+@@ -135,9 +134,6 @@
+ 
+ 	# Phase 2: Create the PK3 build rule, including the source file list for the IDE
+-	# Touch the zipdir executable here so that the pk3s are forced to
+-	# rebuild each time since their dependency has "changed."
+ 	add_custom_target( ${PK3_TARGET} ALL
+-		COMMAND ${CMAKE_COMMAND} -E touch $<TARGET_FILE:zipdir>
+ 		DEPENDS ${ZDOOM_OUTPUT_DIR}/${PK3_NAME}
+ 		SOURCES ${PK3_SRCS})
+ 
+@@ -148,11 +145,17 @@
+ 	# Phase 4: Create separate copy step, in order to make zdoom depend on pk3s without creating cycle
+ 	set(COPY_TARGET_NAME "${PK3_TARGET}_copy")
+-	add_custom_target(${COPY_TARGET_NAME} ALL
+-		COMMAND ${CMAKE_COMMAND} -E copy_if_different
+-			"${ZDOOM_OUTPUT_DIR}/${PK3_NAME}"
+-			"${ZDOOM_RESOURCE_DIR}/${PK3_NAME}"
+-		DEPENDS ${PK3_TARGET}
+-	)
+-	add_dependencies(zdoom ${COPY_TARGET_NAME})
++	if("${ZDOOM_RESOURCE_DIR}" STREQUAL "${ZDOOM_OUTPUT_DIR}")
++		add_dependencies(zdoom ${PK3_TARGET})
++	else()
++		set(PK3_RESOURCE_FILE "${ZDOOM_RESOURCE_DIR}/${PK3_NAME}")
++		add_custom_command(OUTPUT "${PK3_RESOURCE_FILE}"
++			COMMAND ${CMAKE_COMMAND} -E copy
++				"${ZDOOM_OUTPUT_DIR}/${PK3_NAME}"
++				"${PK3_RESOURCE_FILE}"
++			DEPENDS "${ZDOOM_OUTPUT_DIR}/${PK3_NAME}"
++			VERBATIM)
++		add_custom_target(${COPY_TARGET_NAME} ALL DEPENDS "${PK3_RESOURCE_FILE}")
++		add_dependencies(zdoom ${COPY_TARGET_NAME})
++	endif()
+ 
+ 	# Phase 5: Add the resulting PK3 to the install target.
+@@ -1 +1,10 @@
+-	add_custom_target(${lang_target} COMMAND Python3::Interpreter -B -E -s "${lang_script}" --recipe ${identifier} --output "${lang_dst}")
++	if("${identifier}" STREQUAL "GAMES_CHEX3")
++		# This recipe has no source files and intentionally produces no CSV.
++		add_custom_target(${lang_target})
++	else()
++		add_custom_command(OUTPUT "${lang_dst}"
++			COMMAND Python3::Interpreter -B -E -s "${lang_script}" --recipe ${identifier} --output "${lang_dst}"
++			DEPENDS "${lang_script}" "${CMAKE_SOURCE_DIR}/.riftdeck-staged"
++			VERBATIM)
++		add_custom_target(${lang_target} DEPENDS "${lang_dst}")
++	endif()
+@@ -1 +1,0 @@
+-	add_custom_command(TARGET ${target} POST_BUILD COMMAND ${CMAKE_COMMAND} -E remove "${lang_dst}")
+ endmacro()
+--- a/wadsrc/CMakeLists.txt
++++ b/wadsrc/CMakeLists.txt
+@@ -4,19 +4,16 @@
+ # insert appstream data into uzdoom.pk3, for release notes
+-add_custom_target(
+-	copy_metadata
++set(metadata_file "${CMAKE_CURRENT_SOURCE_DIR}/static/meta.xml")
++set(contributors_file "${CMAKE_CURRENT_SOURCE_DIR}/static/contributors.txt")
++add_custom_command(OUTPUT "${metadata_file}" "${contributors_file}"
+ 	COMMAND ${CMAKE_COMMAND} -E copy
+ 		"${CMAKE_CURRENT_SOURCE_DIR}/../src/posix/freedesktop/org.zdoom.UZDoom.metainfo.xml"
+-		"${CMAKE_CURRENT_SOURCE_DIR}/static/meta.xml"
++		"${metadata_file}"
+ 	COMMAND ${CMAKE_COMMAND} -E copy
+ 		"${CMAKE_CURRENT_SOURCE_DIR}/../CONTRIBUTORS"
+-		"${CMAKE_CURRENT_SOURCE_DIR}/static/contributors.txt"
+-)
++		"${contributors_file}"
++	DEPENDS
++		"${CMAKE_CURRENT_SOURCE_DIR}/../src/posix/freedesktop/org.zdoom.UZDoom.metainfo.xml"
++		"${CMAKE_CURRENT_SOURCE_DIR}/../CONTRIBUTORS"
++	VERBATIM)
++add_custom_target(copy_metadata DEPENDS "${metadata_file}" "${contributors_file}")
+ add_dependencies(uzdoom_pk3 copy_metadata)
+-add_custom_command(
+-	TARGET uzdoom_pk3
+-	POST_BUILD
+-	COMMAND ${CMAKE_COMMAND} -E remove
+-		"${CMAKE_CURRENT_SOURCE_DIR}/static/meta.xml"
+-	COMMAND ${CMAKE_COMMAND} -E remove
+-		"${CMAKE_CURRENT_SOURCE_DIR}/static/contributors.txt"
+-)

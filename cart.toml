@@ -1,0 +1,61 @@
+[project]
+name = "riftdeck"
+src = "src"
+out = "build"
+
+[linux]
+compiler = "gcc"
+standard = "c99"
+
+[[target]]
+name = "android-apk"
+type = "command-test"
+command = "sh"
+args = ["tools/riftdeck/build-android.sh"]
+suite = "android"
+description = "Build the Android engine and APK"
+purpose = "Build the RiftDeck debug APK with the pinned Android toolchain"
+expected = "Gradle produces the ARM64 debug APK"
+timeout = 3600
+default = false
+
+[[target]]
+name = "android-install"
+type = "command-test"
+command = "sh"
+args = ["tools/riftdeck/install-android-apk.sh"]
+suite = "android"
+description = "Install the built APK on an authorised device"
+purpose = "Deploy the debug APK for device validation"
+expected = "ADB installs the debug APK"
+timeout = 120
+default = false
+
+[[target]]
+name = "android-verify"
+type = "command-test"
+command = "sh"
+args = ["tools/riftdeck/verify-android.sh"]
+suite = "android"
+description = "Verify the existing Android APK"
+purpose = "Check APK signature, native libraries, resources and dependencies"
+expected = "The APK passes static integrity checks"
+timeout = 120
+default = false
+
+[android]
+package = "org.riftdeck.app"
+app_name = "Unbound"
+activity = "LauncherActivity"
+orientation = "landscape"
+min_sdk = 24
+target_sdk = 36
+version_code = 1
+version_name = "0.1.0"
+
+[android.icon]
+source = "assets/unbound/icon.png"
+foreground = "assets/unbound/icon-foreground.png"
+background_color = "#200b0b"
+adaptive = true
+generate_fallbacks = true

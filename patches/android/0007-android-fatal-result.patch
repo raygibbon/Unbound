@@ -1,0 +1,34 @@
+--- a/src/common/platform/posix/sdl/i_system.cpp
++++ b/src/common/platform/posix/sdl/i_system.cpp
+@@ -24,5 +24,9 @@
+ 
+ #include <SDL2/SDL.h>
++#ifdef __ANDROID__
++#include <SDL2/SDL_system.h>
++#include <jni.h>
++#endif
+ 
+ #include <dirent.h>
+ #include <fcntl.h>
+@@ -143,6 +147,21 @@
+ 	for (const FString& line : g_AllPrintOutput)
+ 		SDL_Log("%s", line.GetChars());
+ 	SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "UZDoom fatal error: %s", message);
++	JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
++	jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
++	if (env && activity)
++	{
++		jclass cls = env->GetObjectClass(activity);
++		jmethodID report = cls ? env->GetMethodID(cls, "reportNativeFatal", "(Ljava/lang/String;)V") : nullptr;
++		if (report)
++		{
++			jstring detail = env->NewStringUTF(message ? message : "Unknown native error");
++			if (detail) { env->CallVoidMethod(activity, report, detail); env->DeleteLocalRef(detail); }
++		}
++		if (env->ExceptionCheck()) env->ExceptionClear();
++		if (cls) env->DeleteLocalRef(cls);
++		env->DeleteLocalRef(activity);
++	}
+ #elif defined(__APPLE__)
+ 	Mac_I_FatalError(message);
+ #elif defined __unix__

@@ -325,6 +325,12 @@ OptionValue "NoYes"
 	1, "$TXT_NO"
 }
 
+OptionValue "UnboundAimModes"
+{
+    0, "Classic"
+    1, "Freelook"
+}
+
 OptionValue "OnOff"
 {
 	0, "$OPTVAL_OFF"
@@ -353,9 +359,59 @@ DefaultOptionMenu
 	}
 }
 
+// A separate menu using the engine's existing menu, input and pause handling.
+// Its activation is opt-in until Android touch/controller routing is ready.
+ListMenu "UnboundQuickSettings"
+{
+	Size 320, 200
+	Font "SmallFont", "White", "Red"
+	StaticTextCentered 160, 8, "UNBOUND QUICK SETTINGS"
+	Position 80, 29
+	LineSpacing 16
+	TextItem "Resume game", "r", "UnboundQuickResume"
+	TextItem "Save game", "s", "SaveGameMenu"
+	TextItem "Load game", "l", "LoadGameMenu"
+	TextItem "Graphics", "g", "UnboundQuickGraphics"
+	TextItem "Audio", "a", "SoundOptions"
+	TextItem "Aiming mode", "m", "UnboundQuickAim"
+	TextItem "Touch controls", "t", "UnboundQuickTouch"
+	TextItem "Physical controller", "p", "JoystickOptions"
+	TextItem "Engine console", "e", "UnboundQuickConsole"
+	TextItem "Return to launcher", "q", "QuitMenu"
+}
+
+OptionMenu "UnboundQuickGraphics" protected
+{
+	Title "GRAPHICS"
+	Slider "Render scale", "vid_scalefactor", 0.25, 2.0, 0.25, 2
+	Slider "FPS limit", "vid_maxfps", 35, 500, 1
+	Option "FPS counter", "vid_fps", "OnOff"
+	Option "Texture filtering", "gl_texture_filter", "FilterModes"
+	Option "Dynamic lighting", "r_dynlights", "OnOff"
+	Submenu "Graphics quality", "OpenGLOptions"
+}
+
+OptionMenu "UnboundQuickAim" protected
+{
+    Title "AIMING"
+    Option "Aiming mode", "unbound_aim_mode", "UnboundAimModes"
+    Slider "Freelook autoaim", "unbound_freelook_autoaim", 0, 35, 1
+    Command "Save aiming settings", "unbound_quick_save_aim"
+}
+
+OptionMenu "UnboundQuickTouch" protected
+{
+	Title "TOUCH CONTROLS"
+	Slider "Transparency", "touch_opacity", 0.05, 1.0, 0.05, 2
+	Slider "Size", "touch_size", 0.5, 2.0, 0.05, 2
+	Slider "Sensitivity", "touch_sensitivity", 0.05, 4.0, 0.05, 2
+	Command "Save touch settings", "unbound_quick_save_touch"
+}
+
 OptionMenu "OptionsMenu" protected
 {
 	Title "$OPTMNU_TITLE"
+	Submenu "Unbound quick settings", "UnboundQuickSettings"
 	Submenu "$OS_TITLE", "os_Menu"
 	StaticText " "
 	Submenu "$OPTMNU_CONTROLS",			"CustomizeControls"

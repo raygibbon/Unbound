@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** gles_postprocessstate.cpp
 **
@@ -64,7 +65,7 @@ void FGLPostProcessState::SaveTextureBindings(unsigned int numUnits)
 		GLint texture;
 		glActiveTexture(GL_TEXTURE0 + i);
 		glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
-		glBindTexture(GL_TEXTURE_2D, 0);
+		RIFT_PERF_GL(RP_BIND_TEXTURE, "gles_postprocessstate.cpp:67", glBindTexture(GL_TEXTURE_2D, 0));
 		textureBinding.Push(texture);
 	}
 	glActiveTexture(GL_TEXTURE0);
@@ -103,14 +104,14 @@ FGLPostProcessState::~FGLPostProcessState()
 	for (unsigned int i = 0; i < textureBinding.Size(); i++)
 	{
 		glActiveTexture(GL_TEXTURE0 + i);
-		glBindTexture(GL_TEXTURE_2D, 0);
+		RIFT_PERF_GL(RP_BIND_TEXTURE, "gles_postprocessstate.cpp:106", glBindTexture(GL_TEXTURE_2D, 0));
 	}
 
 
 	for (unsigned int i = 0; i < textureBinding.Size(); i++)
 	{
 		glActiveTexture(GL_TEXTURE0 + i);
-		glBindTexture(GL_TEXTURE_2D, textureBinding[i]);
+		RIFT_PERF_GL(RP_BIND_TEXTURE, "gles_postprocessstate.cpp:113", glBindTexture(GL_TEXTURE_2D, textureBinding[i]));
 	}
 
 	glActiveTexture(activeTex);

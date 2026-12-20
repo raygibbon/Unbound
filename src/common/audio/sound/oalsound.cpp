@@ -1168,7 +1168,10 @@ SoundHandle OpenALSoundRenderer::LoadSound(uint8_t *sfxdata, int length, int def
 	}
 	auto decoder = CreateDecoder(sfxdata, length, true);
 	if (!decoder)
+	{
+		DPrintf(DMSG_WARNING, "Cannot decode sound effect (%d bytes); check audio format and decoder availability\n", length);
 		return retval;
+	}
 
 	ChannelConfig chans;
 	SampleType type;
@@ -1198,6 +1201,8 @@ SoundHandle OpenALSoundRenderer::LoadSound(uint8_t *sfxdata, int length, int def
 	data.resize(total);
 	if (total == 0)
 	{
+		SoundDecoder_Close(decoder);
+		DPrintf(DMSG_WARNING, "Sound effect decoder returned no samples\n");
 		return retval;
 	}
 	SoundDecoder_Close(decoder);

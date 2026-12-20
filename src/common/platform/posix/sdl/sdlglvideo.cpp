@@ -25,6 +25,9 @@
 // HEADER FILES ------------------------------------------------------------
 
 #include <SDL2/SDL.h>
+#ifdef __ANDROID__
+#include "riftdeck/perf_telemetry.h"
+#endif
 
 #ifdef HAVE_VULKAN
 #include <SDL2/SDL_vulkan.h>
@@ -371,6 +374,11 @@ void SDLVideo::DumpAdapters()
 }
 
 
+#ifdef __ANDROID__
+static int riftPerfBackend = -1;
+int RiftPerfActiveBackend() { return riftPerfBackend; }
+#endif
+
 DFrameBuffer *SDLVideo::CreateFrameBuffer ()
 {
 	SystemBaseFrameBuffer *fb = nullptr;
@@ -423,6 +431,15 @@ DFrameBuffer *SDLVideo::CreateFrameBuffer ()
 			fb = new OpenGLRenderer::OpenGLFrameBuffer(0, vid_fullscreen);
 	}
 
+#ifdef __ANDROID__
+    // The framebuffer type selected after Vulkan fallback is the active renderer.
+    riftPerfBackend = Priv::vulkanEnabled ? BACKEND_VULKAN :
+#ifdef HAVE_GLES2
+        (vid_preferbackend != BACKEND_OPENGL ? BACKEND_OPENGLES : BACKEND_OPENGL);
+#else
+        BACKEND_OPENGL;
+#endif
+#endif
 	return fb;
 }
 
@@ -623,7 +640,14 @@ void SystemGLFrameBuffer::SetVSync( bool vsync )
 
 void SystemGLFrameBuffer::SwapBuffers()
 {
+#ifdef __ANDROID__
+	const bool riftPerfActive = RiftPerfIsEnabled();
+	const uint64_t riftPerfStart = riftPerfActive ? RiftPerfNowNs() : 0;
+#endif
 	SDL_GL_SwapWindow(Priv::window);
+#ifdef __ANDROID__
+	if (riftPerfActive) RiftPerfRecordSwap(RiftPerfNowNs() - riftPerfStart);
+#endif
 }
 
 

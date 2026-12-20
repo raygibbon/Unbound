@@ -27,6 +27,13 @@
 #include <algorithm>
 #include <assert.h>
 #include <string.h>
+#include <cctype>
+#ifdef __ANDROID__
+#include <SDL2/SDL_system.h>
+#include <jni.h>
+#include <unistd.h>
+#include "riftdeck/perf_telemetry.h"
+#endif
 #include "files_internal.h"
 #include "m_crc32.h"
 #include "engineerrors.h"
@@ -37,10 +44,73 @@ namespace FileSys {
 std::wstring toWide(const char* str);
 #endif
 
+#ifdef __ANDROID__
+static int RiftPerfStorageAssetForPath(const char *filename)
+{
+    if (!filename) return -1;
+    std::string lower(filename);
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    if (lower.find("doom2.wad") != std::string::npos) return RP_STORAGE_IWAD;
+    if (lower.find("brutal22test6.pk3") != std::string::npos) return RP_STORAGE_MOD;
+    return -1;
+}
+#endif
+
 FILE *myfopen(const char *filename, const char *flags)
 {
 #ifndef _WIN32
-	return fopen(filename, flags);
+#ifdef __ANDROID__
+    const int traceAsset = RiftPerfIsEnabled() ? RiftPerfStorageAssetForPath(filename) : -1;
+    const int traceSource = strstr(filename, "/documents-") != nullptr ? RP_STORAGE_DOCUMENT : RP_STORAGE_PRIVATE;
+    const uint64_t traceStart = traceAsset >= 0 ? RiftPerfNowNs() : 0;
+    // Markers are zero-byte private files; content is reopened through SAF.
+    // Ordinary paths and all desktop builds retain the upstream stdio path.
+    if (strstr(filename, "/documents-") != nullptr) {
+        JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+        jobject activity = env ? static_cast<jobject>(SDL_AndroidGetActivity()) : nullptr;
+        if (activity) {
+            jclass cls = env->GetObjectClass(activity);
+            jmethodID method = cls ? env->GetMethodID(cls, "openDocumentFile", "([B)I") : nullptr;
+            jint fd = -1;
+            if (method) {
+                size_t len = strlen(filename);
+                if (len <= 0x7fffffff) {
+                    jbyteArray path = env->NewByteArray(static_cast<jsize>(len));
+                    if (path) {
+                        env->SetByteArrayRegion(path, 0, static_cast<jsize>(len), reinterpret_cast<const jbyte *>(filename));
+                        fd = env->CallIntMethod(activity, method, path);
+                        env->DeleteLocalRef(path);
+                    }
+                }
+            }
+            if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); fd = -1; }
+            if (cls) env->DeleteLocalRef(cls);
+            env->DeleteLocalRef(activity);
+            if (fd >= 0) {
+                if (strcmp(flags, "rb") != 0) {
+                    close(fd);
+                    if (traceAsset >= 0) RiftPerfRecordStorageOpen(traceAsset, traceSource, RiftPerfNowNs() - traceStart, false);
+                    return nullptr;
+                }
+                FILE *file = fdopen(fd, "rb");
+                if (!file) close(fd);
+                if (traceAsset >= 0) RiftPerfRecordStorageOpen(traceAsset, traceSource, RiftPerfNowNs() - traceStart, file != nullptr);
+                return file;
+            }
+            if (fd != -2) {
+                if (traceAsset >= 0) RiftPerfRecordStorageOpen(traceAsset, traceSource, RiftPerfNowNs() - traceStart, false);
+                return nullptr;
+            }
+        }
+    }
+#endif
+	FILE *file = fopen(filename, flags);
+#ifdef __ANDROID__
+    if (traceAsset >= 0) RiftPerfRecordStorageOpen(traceAsset, traceSource, RiftPerfNowNs() - traceStart, file != nullptr);
+#endif
+    return file;
 #else
 	auto widename = toWide(filename);
 	auto wideflags = toWide(flags);
@@ -66,6 +136,10 @@ class StdFileReader : public FileReaderInterface
 	FILE *File = nullptr;
 	ptrdiff_t StartPos = 0;
 	ptrdiff_t FilePos = 0;
+#ifdef __ANDROID__
+    int PerfAsset = -1;
+    int PerfSource = RP_STORAGE_PRIVATE;
+#endif
 
 public:
 	StdFileReader()
@@ -82,6 +156,12 @@ public:
 
 	bool Open(const char *filename, ptrdiff_t startpos = 0, ptrdiff_t len = -1)
 	{
+#ifdef __ANDROID__
+        if (RiftPerfIsEnabled()) {
+            PerfAsset = RiftPerfStorageAssetForPath(filename);
+            PerfSource = strstr(filename, "/documents-") != nullptr ? RP_STORAGE_DOCUMENT : RP_STORAGE_PRIVATE;
+        }
+#endif
 		File = myfopen(filename, "rb");
 		if (File == nullptr) return false;
 		FilePos = startpos;
@@ -113,11 +193,20 @@ public:
 		}
 		if (offset < StartPos || offset > StartPos + Length) return -1;	// out of scope
 
+#ifdef __ANDROID__
+        const uint64_t traceStart = PerfAsset >= 0 && RiftPerfIsEnabled() ? RiftPerfNowNs() : 0;
+#endif
 		if (0 == fseek(File, offset, SEEK_SET))
 		{
+#ifdef __ANDROID__
+            if (traceStart) RiftPerfRecordStorageSeek(PerfAsset, PerfSource, RiftPerfNowNs() - traceStart);
+#endif
 			FilePos = offset;
 			return 0;
 		}
+#ifdef __ANDROID__
+        if (traceStart) RiftPerfRecordStorageSeek(PerfAsset, PerfSource, RiftPerfNowNs() - traceStart);
+#endif
 		return -1;
 	}
 
@@ -129,7 +218,13 @@ public:
 		{
 			len = Length - FilePos + StartPos;
 		}
+#ifdef __ANDROID__
+        const uint64_t traceStart = PerfAsset >= 0 && RiftPerfIsEnabled() ? RiftPerfNowNs() : 0;
+#endif
 		len = fread(buffer, 1, len, File);
+#ifdef __ANDROID__
+        if (traceStart) RiftPerfRecordStorageRead(PerfAsset, PerfSource, static_cast<uint64_t>(len), RiftPerfNowNs() - traceStart);
+#endif
 		FilePos += len;
 		return len;
 	}
@@ -155,9 +250,21 @@ private:
 	{
 		ptrdiff_t endpos;
 
+#ifdef __ANDROID__
+        const uint64_t traceEndStart = PerfAsset >= 0 && RiftPerfIsEnabled() ? RiftPerfNowNs() : 0;
+#endif
 		fseek(File, 0, SEEK_END);
+#ifdef __ANDROID__
+        if (traceEndStart) RiftPerfRecordStorageSeek(PerfAsset, PerfSource, RiftPerfNowNs() - traceEndStart);
+#endif
 		endpos = ftell(File);
+#ifdef __ANDROID__
+        const uint64_t traceSetStart = PerfAsset >= 0 && RiftPerfIsEnabled() ? RiftPerfNowNs() : 0;
+#endif
 		fseek(File, 0, SEEK_SET);
+#ifdef __ANDROID__
+        if (traceSetStart) RiftPerfRecordStorageSeek(PerfAsset, PerfSource, RiftPerfNowNs() - traceSetStart);
+#endif
 		return endpos;
 	}
 };

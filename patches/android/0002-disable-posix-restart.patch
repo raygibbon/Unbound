@@ -1,0 +1,28 @@
+--- a/src/common/platform/posix/sdl/i_main.cpp
++++ b/src/common/platform/posix/sdl/i_main.cpp
+@@ -61,6 +61,7 @@
+ #ifdef __linux__
+ void Linux_I_FatalError(const char* errortext);
+ 
++#ifndef __ANDROID__
+ static void Linux_I_TryRestart(char **argv)
+ {
+ 	// TODO: Check how Flatpak interacts with this, too
+@@ -77,13 +78,16 @@
+ 	fexecve(self_file, argv, environ);
+ }
+ #endif
++#endif
+ 
+ static void I_TryRestart(char **argv)
+ {
+ 	// TODO: Mac support
+ 
+-#ifdef __linux__
++#if defined(__linux__) && !defined(__ANDROID__)
+ 	Linux_I_TryRestart(argv);
++#else
++	(void)argv;
+ #endif
+ }
+ 

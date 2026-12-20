@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** gles_buffers.cpp
 **
@@ -63,7 +64,7 @@ GLBuffer::~GLBuffer()
 		if (gles.useMappedBuffers)
 		{
 			glBindBuffer(mUseType, mBufferId);
-			glUnmapBuffer(mUseType);
+			RIFT_PERF_GL(RP_UNMAP, "gles_buffers.cpp:66", glUnmapBuffer(mUseType));
 		}
 		glBindBuffer(mUseType, 0);
 		glDeleteBuffers(1, &mBufferId);
@@ -99,7 +100,7 @@ void GLBuffer::SetData(size_t size, const void* data, BufferUsageType usage)
 	if (!isData)
 	{
 		Bind();
-		glBufferData(mUseType, size, data, staticdata ? GL_STATIC_DRAW : GL_STREAM_DRAW);
+		RIFT_PERF_GL(RP_BUFFER_DATA, "gles_buffers.cpp:102", glBufferData(mUseType, size, data, staticdata ? GL_STATIC_DRAW : GL_STREAM_DRAW));
 	}
 
 	if (!isData && gles.useMappedBuffers)
@@ -123,7 +124,7 @@ void GLBuffer::SetSubData(size_t offset, size_t size, const void *data)
 
 	if (!isData)
 	{
-		glBufferSubData(mUseType, offset, size, data);
+		RIFT_PERF_GL(RP_BUFFER_SUBDATA, "gles_buffers.cpp:126", glBufferSubData(mUseType, offset, size, data));
 	}
 }
 
@@ -134,7 +135,7 @@ void GLBuffer::Upload(size_t start, size_t size)
 		Bind();
 
 		if(size)
-			glBufferSubData(mUseType, start, size, memory + start);
+			RIFT_PERF_GL(RP_BUFFER_SUBDATA, "gles_buffers.cpp:137", glBufferSubData(mUseType, start, size, memory + start));
 	}
 }
 
@@ -143,7 +144,7 @@ void GLBuffer::Map()
 	if (!isData && gles.useMappedBuffers)
 	{
 		Bind();
-		map = (FFlatVertex*)glMapBufferRange(mUseType, 0, buffersize, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+		map = (FFlatVertex*)RIFT_PERF_GL(RP_MAP, "gles_buffers.cpp:146", glMapBufferRange(mUseType, 0, buffersize, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT));
 	}
 	else
 	{
@@ -157,7 +158,7 @@ void GLBuffer::Unmap()
 	if (!isData && gles.useMappedBuffers)
 	{
 		Bind();
-		glUnmapBuffer(mUseType);
+		RIFT_PERF_GL(RP_UNMAP, "gles_buffers.cpp:160", glUnmapBuffer(mUseType));
 		InvalidateBufferState();
 	}
 }
@@ -168,7 +169,7 @@ void *GLBuffer::Lock(unsigned int size)
 	SetData(size, nullptr, BufferUsageType::Mappable);
 	if (!isData && gles.useMappedBuffers)
 	{
-		return glMapBufferRange(mUseType, 0, size, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+		return RIFT_PERF_GL(RP_MAP, "gles_buffers.cpp:171", glMapBufferRange(mUseType, 0, size, GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_UNSYNCHRONIZED_BIT));
 	}
 	else
 	{
@@ -183,13 +184,13 @@ void GLBuffer::Unlock()
 		if (gles.useMappedBuffers)
 		{
 			Bind();
-			glUnmapBuffer(mUseType);
+			RIFT_PERF_GL(RP_UNMAP, "gles_buffers.cpp:186", glUnmapBuffer(mUseType));
 			InvalidateBufferState();
 		}
 		else
 		{
 			Bind();
-			glBufferData(mUseType, buffersize, map, GL_STATIC_DRAW);
+			RIFT_PERF_GL(RP_BUFFER_DATA, "gles_buffers.cpp:192", glBufferData(mUseType, buffersize, map, GL_STATIC_DRAW));
 			InvalidateBufferState();
 		}
 	}
@@ -230,7 +231,7 @@ void GLBuffer::GPUDropSync()
 			glDeleteSync(mGLSync);
 		}
 
-		mGLSync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+		mGLSync = RIFT_PERF_GL(RP_FENCE, "gles_buffers.cpp:233", glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0));
 	}
 }
 
@@ -238,7 +239,7 @@ void GLBuffer::GPUWaitSync()
 {
 	if (gles.glesMode > GLES_MODE_GLES && gles.useMappedBuffers && glDeleteSync && glClientWaitSync)
 	{
-		GLenum status = glClientWaitSync(mGLSync, GL_SYNC_FLUSH_COMMANDS_BIT, 1000 * 1000 * 50); // Wait for a max of 50ms...
+		GLenum status = RIFT_PERF_GL(RP_WAIT_SYNC, "gles_buffers.cpp:241", glClientWaitSync(mGLSync, GL_SYNC_FLUSH_COMMANDS_BIT, 1000 * 1000 * 50)); // Wait for a max of 50ms...
 
 		if (status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED)
 		{

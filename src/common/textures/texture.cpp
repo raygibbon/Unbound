@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** texture.cpp
 **
@@ -444,6 +445,9 @@ TArray<uint8_t> FTexture::Get8BitPixels(bool alphatex)
 
 bool FTexture::TrimBorders(uint16_t* rect)
 {
+#ifdef __ANDROID__
+    RiftPerfGLScope riftScope(RP_TRIM, "texture.cpp:FTexture::TrimBorders");
+#endif
 
 	auto texbuffer = CreateTexBuffer(0);
 	int w = texbuffer.mWidth;

@@ -1,0 +1,33 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -101,10 +101,6 @@
+ 	# Generate target name. Just use "pk3" for main pk3 target.
+ 	string( REPLACE "." "_" PK3_TARGET ${PK3_NAME} )
+ 
+-	add_custom_command( OUTPUT ${ZDOOM_OUTPUT_DIR}/${PK3_NAME}
+-		COMMAND zipdir -udf ${PK3_ZIPDIR_OPTIONS} ${ZDOOM_OUTPUT_DIR}/${PK3_NAME} ${ARGN}
+-		DEPENDS zipdir VERBATIM )
+-
+ 	# Create a list of source files for this PK3, for use in the IDE
+ 	# Phase 1: Create a list of all source files for this PK3 archive, except
+ 	#  for a couple of strife image file names that confuse CMake.
+@@ -113,7 +109,18 @@
+ 	foreach(PK3_DIR ${ARGN})
+ 		list(APPEND PK3_PATTERNS "${PK3_DIR}/*")
+ 	endforeach()
+-	file(GLOB_RECURSE PK3_SRCS ${PK3_PATTERNS})
++	file(GLOB_RECURSE PK3_SRCS CONFIGURE_DEPENDS ${PK3_PATTERNS})
++	# The manifest tracks additions/removals; a depfile tracks each file,
++	# including names with unmatched brackets that CMake lists cannot represent.
++	set(PK3_INPUT_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/${PK3_TARGET}.inputs")
++	set(PK3_DEPFILE "${CMAKE_CURRENT_BINARY_DIR}/${PK3_TARGET}.d")
++	set(PK3_DEPFILE_SCRIPT "${CMAKE_SOURCE_DIR}/cmake/riftdeck_pk3_depfile.py")
++	file(GENERATE OUTPUT "${PK3_INPUT_MANIFEST}" CONTENT "${PK3_SRCS}")
++	add_custom_command(OUTPUT ${ZDOOM_OUTPUT_DIR}/${PK3_NAME}
++		COMMAND zipdir -udf ${PK3_ZIPDIR_OPTIONS} ${ZDOOM_OUTPUT_DIR}/${PK3_NAME} ${ARGN}
++		COMMAND Python3::Interpreter "${PK3_DEPFILE_SCRIPT}" "${ZDOOM_OUTPUT_DIR}/${PK3_NAME}" "${PK3_DEPFILE}" ${ARGN}
++		DEPENDS zipdir "${PK3_INPUT_MANIFEST}" "${PK3_DEPFILE_SCRIPT}"
++		DEPFILE "${PK3_DEPFILE}" VERBATIM)
+ 	# Exclude from the source list some files with brackets in the
+ 	# file names here, because they confuse CMake.
+ 	# This only affects the list of source files shown in the IDE.

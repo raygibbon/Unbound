@@ -1,0 +1,54 @@
+--- a/libraries/ZMusic/thirdparty/CMakeLists.txt
++++ b/libraries/ZMusic/thirdparty/CMakeLists.txt
+@@ -28,4 +28,9 @@
+ add_subdirectory(wildmidi)
+ add_subdirectory(oplsynth)
+ add_subdirectory(libxmp)
+-add_subdirectory(fluidsynth/src)
++if(ANDROID AND RIFTDECK_FLUIDLITE_LIBRARY AND RIFTDECK_FLUIDLITE_INCLUDE)
++    add_library(fluidsynth STATIC IMPORTED GLOBAL)
++    set_target_properties(fluidsynth PROPERTIES IMPORTED_LOCATION "${RIFTDECK_FLUIDLITE_LIBRARY}")
++else()
++    add_subdirectory(fluidsynth/src)
++endif()
+--- a/libraries/ZMusic/source/CMakeLists.txt
++++ b/libraries/ZMusic/source/CMakeLists.txt
+@@ -140,6 +140,10 @@
+ 	)
+ endif()
+ 
++if(ANDROID AND RIFTDECK_FLUIDLITE_LIBRARY AND RIFTDECK_FLUIDLITE_INCLUDE)
++    target_compile_definitions(zmusic-obj INTERFACE RIFTDECK_FLUIDLITE=1)
++    target_include_directories(zmusic-obj INTERFACE "${RIFTDECK_FLUIDLITE_INCLUDE}")
++endif()
+ target_link_libraries(zmusic-obj INTERFACE dumb gme libxmp miniz ${CMAKE_DL_LIBS})
+ 
+ target_include_directories(zmusic-obj
+--- a/libraries/ZMusic/source/mididevices/music_fluidsynth_mididevice.cpp
++++ b/libraries/ZMusic/source/mididevices/music_fluidsynth_mididevice.cpp
+@@ -47,7 +47,11 @@
+ 
+ FluidConfig fluidConfig;
+ 
++#ifdef RIFTDECK_FLUIDLITE
++#include <fluidsynth.h>
++#else
+ #include "../thirdparty/fluidsynth/include/fluidsynth.h"
++#endif
+ 
+ class FluidSynthMIDIDevice : public SoftSynthMIDIDevice
+ {
+@@ -73,8 +77,13 @@
+ 
+ 	// Possible results returned by fluid_settings_...() functions
+ 	// Initial values are for FluidSynth 2.x
++	#ifdef RIFTDECK_FLUIDLITE
++	int FluidSettingsResultOk     = 1;
++	int FluidSettingsResultFailed = 0;
++#else
+ 	int FluidSettingsResultOk     = FLUID_OK;
+ 	int FluidSettingsResultFailed = FLUID_FAILED;
++#endif
+ 
+ };
+ 

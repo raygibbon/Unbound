@@ -779,6 +779,7 @@ sfxinfo_t *SoundEngine::LoadSound(sfxinfo_t *sfx)
 		{
 			if (sfx->lumpnum != sfx_empty)
 			{
+				DPrintf(DMSG_WARNING, "Failed to load sound '%s' (resource %d, %d bytes)\n", sfx->name.GetChars(), sfx->lumpnum, size);
 				sfx->lumpnum = sfx_empty;
 				continue;
 			}

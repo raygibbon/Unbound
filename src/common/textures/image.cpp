@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** image.cpp
 **
@@ -180,6 +181,9 @@ int FImageSource::CopyTranslatedPixels(FBitmap *bmp, const PalEntry *remap, int 
 
 FBitmap FImageSource::GetCachedBitmap(const PalEntry *remap, int conversion, int *ptrans, int frame)
 {
+#ifdef __ANDROID__
+    RiftPerfGLScope riftScope(RP_DECODE, "image.cpp:FImageSource::GetCachedBitmap");
+#endif
 	FBitmap ret;
 
 	int trans = -1;

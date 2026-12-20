@@ -25,6 +25,10 @@
 #include <assert.h>
 
 #include "d_main.h"
+#ifdef __ANDROID__
+#include "riftdeck/perf_telemetry.h"
+#include <string.h>
+#endif
 #include "g_level.h"
 #include "g_game.h"
 #include "s_sound.h"
@@ -1348,6 +1352,14 @@ extern gamestate_t 	wipegamestate;
 
 void G_DoLoadLevel(const FString &nextmapname, int position, bool autosave, bool newGame)
 {
+#ifdef __ANDROID__
+	static FString riftPreviousLevel;
+	if (RiftPerfIsEnabled()) {
+		const bool sameMap = riftPreviousLevel.Len() && strcmp(riftPreviousLevel.GetChars(), nextmapname.GetChars()) == 0;
+		RiftPerfLevelEvent(sameMap ? "same_map_reload_start" : "level_load_start");
+		riftPreviousLevel = nextmapname;
+	}
+#endif
 	gamestate_t oldgs = gamestate;
 
 	// Here the new level needs to be allocated.
@@ -1384,6 +1396,9 @@ void G_DoLoadLevel(const FString &nextmapname, int position, bool autosave, bool
 	C_FlushDisplay();
 	P_ResetSightCounters(true);
 	I_UpdateWindowTitle();
+#ifdef __ANDROID__
+	RiftPerfLevelEvent("level_load_complete");
+#endif
 }
 
 void FLevelLocals::DoLoadLevel(const FString &nextmapname, int position, bool autosave, bool newGame)

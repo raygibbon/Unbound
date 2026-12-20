@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** hw_bsp.cpp
 **
@@ -1034,7 +1035,7 @@ void HWDrawInfo::RenderBSP(void *node, bool drawpsprites)
 		jobQueue.AddJob(RenderJob::TerminateJob, nullptr, nullptr);
 		Bsp.Unclock();
 		MTWait.Clock();
-		future.wait();
+        RIFT_PERF_GL(RP_BSP_WAIT, "hw_bsp.cpp:future.wait", future.wait());
 		MTWait.Unclock();
 	}
 	else

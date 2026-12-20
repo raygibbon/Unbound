@@ -1,0 +1,67 @@
+{
+  "format": 1,
+  "name": "Classic Inferno",
+  "version": "1.0",
+  "assets": {
+    "logo": "branding/logo",
+    "header": "backgrounds/hellscape",
+    "stone": "textures/stone",
+    "frame": "frames/metal",
+    "button_primary": "textures/green",
+    "button_selected": "textures/red",
+    "fallback": "icon",
+    "nav_library": "icons/library",
+    "nav_mods": "icons/mods",
+    "nav_packs": "icons/packs",
+    "nav_settings": "icons/settings",
+    "nav_about": "icons/about"
+  },
+  "frame": {
+    "left": 56,
+    "top": 56,
+    "right": 56,
+    "bottom": 56
+  },
+  "font": {
+    "family": "Pixelify Sans",
+    "asset": "fonts/PixelifySans.ttf",
+    "style": "bold"
+  },
+  "colors": {
+    "text": "#ffffff",
+    "card": "#241e1b",
+    "border": "#725d50",
+    "selection": "#6c1c13",
+    "focus": "#ffb75a",
+    "button": "#292321",
+    "disabled": "#252321"
+  },
+  "dimensions": {
+    "nav_icon_width": 24,
+    "nav_icon_height": 38,
+    "panel_spacing": 8,
+    "border": 2,
+    "header_height": 110,
+    "cover_size": 104
+  },
+  "games": {
+    "doom.wad": "covers/games/doom",
+    "doom2.wad": "covers/games/doom2",
+    "tnt.wad": "covers/games/tnt",
+    "plutonia.wad": "covers/games/plutonia",
+    "heretic.wad": "covers/games/heretic",
+    "hexen.wad": "covers/games/hexen",
+    "strife1.wad": "covers/games/strife",
+    "chex.wad": "covers/games/chex"
+  },
+  "mods": {
+    "projectbrutality": "covers/mods/project_brutality",
+    "brutaldoom": "covers/mods/brutal_doom",
+    "doomrpg": "covers/mods/doom_rpg",
+    "raytraceddoom": "covers/mods/raytraced_doom",
+    "sigil": "covers/mods/sigil",
+    "ancientaliens": "covers/mods/ancient_aliens",
+    "evilution2": "covers/mods/evilution_2",
+    "doom64remastered": "covers/mods/doom64_remastered"
+  }
+}

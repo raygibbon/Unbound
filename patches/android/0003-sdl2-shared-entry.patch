@@ -1,0 +1,29 @@
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -1275,7 +1275,12 @@
+ set( GAME_NONPCH_SOURCES ${GAME_SOURCES} )
+ list( REMOVE_ITEM GAME_NONPCH_SOURCES ${PCH_SOURCES} )
+ 
+-add_executable( zdoom MACOSX_BUNDLE ${GAME_SOURCES} )
++if(ANDROID)
++    # SDLActivity loads libmain.so and calls the SDL_main entry point.
++    add_library( zdoom SHARED ${GAME_SOURCES} )
++else()
++    add_executable( zdoom MACOSX_BUNDLE ${GAME_SOURCES} )
++endif()
+ 
+ target_include_directories( zdoom PRIVATE ${CMAKE_BINARY_DIR} )
+ 
+@@ -1392,7 +1397,11 @@
+ )
+ 
+ set_target_properties( zdoom PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${ZDOOM_OUTPUT_DIR} )
+-set_target_properties( zdoom PROPERTIES OUTPUT_NAME ${ZDOOM_EXE_NAME} )
++if(ANDROID)
++    set_target_properties( zdoom PROPERTIES OUTPUT_NAME main )
++else()
++    set_target_properties( zdoom PROPERTIES OUTPUT_NAME ${ZDOOM_EXE_NAME} )
++endif()
+ 
+ if(NOT MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+ 	set_target_properties(zdoom PROPERTIES LINK_FLAGS "-z nostart-stop-gc")

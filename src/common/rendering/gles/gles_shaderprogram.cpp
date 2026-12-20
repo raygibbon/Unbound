@@ -21,6 +21,9 @@
 */
 
 #include "gles_system.h"
+#ifdef __ANDROID__
+#include "riftdeck/perf_telemetry.h"
+#endif
 #include "v_video.h"
 #include "hw_cvars.h"
 #include "gles_shaderprogram.h"
@@ -112,10 +115,17 @@ void FShaderProgram::CompileShader(ShaderType type)
 	const char *sources[1] = { patchedCode.GetChars() };
 	glShaderSource(handle, 1, sources, lengths);
 
+#ifdef __ANDROID__
+	const bool riftPerfActive = RiftPerfIsEnabled();
+	const uint64_t riftPerfStart = riftPerfActive ? RiftPerfNowNs() : 0;
+#endif
 	glCompileShader(handle);
 
 	GLint status = 0;
 	glGetShaderiv(handle, GL_COMPILE_STATUS, &status);
+#ifdef __ANDROID__
+	if (riftPerfActive) RiftPerfRecordShader(RiftPerfNowNs() - riftPerfStart);
+#endif
 	if (status == GL_FALSE)
 	{
 		I_FatalError("Compile Shader '%s':\n%s\n", mShaderNames[type].GetChars(), GetShaderInfoLog(handle).GetChars());
@@ -149,10 +159,17 @@ void FShaderProgram::Link(const char *name)
 		CompileShader(Vertex);
 		CompileShader(Fragment);
 
+#ifdef __ANDROID__
+		const bool riftPerfLinkActive = RiftPerfIsEnabled();
+		const uint64_t riftPerfLinkStart = riftPerfLinkActive ? RiftPerfNowNs() : 0;
+#endif
 		glLinkProgram(mProgram);
 
 		GLint status = 0;
 		glGetProgramiv(mProgram, GL_LINK_STATUS, &status);
+#ifdef __ANDROID__
+		if (riftPerfLinkActive) RiftPerfRecordPipeline(RiftPerfNowNs() - riftPerfLinkStart);
+#endif
 		if (status == GL_FALSE)
 		{
 			I_FatalError("Link Shader '%s':\n%s\n", name, GetProgramInfoLog(mProgram).GetChars());

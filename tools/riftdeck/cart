@@ -1,0 +1,63 @@
+#!/bin/sh
+# RiftDeck's Cart adapter: use Cart for orchestration and the project's existing
+# SDL2/CMake/Gradle Android build, which Cart's SDL3 exporter cannot generate.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+cd "$root"
+
+cart=${RIFTDECK_CART_BIN:-"$root/../cart/build/linux/cart"}
+if [ ! -x "$cart" ]; then
+    echo "Cart executable not found: $cart" >&2
+    echo 'Build the sibling Cart checkout or set RIFTDECK_CART_BIN.' >&2
+    exit 1
+fi
+
+ANDROID_HOME=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-"$HOME/Android/Sdk"}}
+ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-"$ANDROID_HOME/ndk/27.0.12077973"}}
+export ANDROID_HOME ANDROID_NDK_HOME
+
+if [ "${1:-}" != android ]; then
+    exec "$cart" "$@"
+fi
+
+action=${2:-}
+case "$action" in
+    build|install|run)
+        if [ "$#" -gt 3 ] || { [ "$#" -eq 3 ] && [ "$3" != debug ]; }; then
+            echo 'Usage: cart android {build|install|run} [debug]' >&2
+            echo 'RiftDeck currently supports debug builds only.' >&2
+            exit 2
+        fi ;;
+    log) [ "$#" -eq 2 ] || { echo 'Usage: cart android log' >&2; exit 2; } ;;
+    *) echo 'Usage: cart android {build|install|run} [debug] | log' >&2; exit 2 ;;
+esac
+
+adb=${ADB:-"$ANDROID_HOME/platform-tools/adb"}
+
+case "$action" in
+    build|run)
+        "$cart" test --name android-apk
+        "$cart" test --name android-verify ;;
+esac
+case "$action" in
+    install|run)
+        "$cart" test --name android-install ;;
+esac
+if [ "$action" = run ]; then
+    "$adb" shell am start -n org.riftdeck.app/.LauncherActivity
+fi
+if [ "$action" = run ] || [ "$action" = log ]; then
+    pid=
+    attempts=0
+    while [ -z "$pid" ] && [ "$attempts" -lt 10 ]; do
+        pid=$("$adb" shell pidof org.riftdeck.app | tr -d '\r' | awk '{print $1}')
+        attempts=$((attempts + 1))
+        if [ -z "$pid" ] && [ "$action" = run ]; then sleep 1; else break; fi
+    done
+    if [ -z "$pid" ]; then
+        echo 'RiftDeck is not running; cannot follow its log.' >&2
+        exit 1
+    fi
+    echo 'Following RiftDeck logcat; press Ctrl-C to stop.'
+    exec "$adb" logcat --pid="$pid"
+fi

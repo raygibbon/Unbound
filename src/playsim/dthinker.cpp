@@ -41,6 +41,12 @@
 
 static int ThinkCount, ClientSideThinkCount;
 static cycle_t ThinkCycles, ClientSideThinkCycles;
+#ifdef __ANDROID__
+void RiftPerfThinkerSnapshot(double &ms, int &count) {
+    ms = ThinkCycles.TimeMS();
+    count = ThinkCount;
+}
+#endif
 extern cycle_t BotSupportCycles;
 extern cycle_t ActionCycles;
 extern int BotWTG;

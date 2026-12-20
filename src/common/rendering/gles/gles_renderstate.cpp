@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** gles_renderstate.cpp
 **
@@ -541,7 +542,7 @@ void FGLRenderState::Draw(int dt, int index, int count, bool apply)
 			Apply();
 		}
 	drawcalls.Clock();
-	glDrawArrays(dt2gl[dt], index, count);
+	RIFT_PERF_GL(RP_DRAW_ARRAYS, "gles_renderstate.cpp:544", glDrawArrays(dt2gl[dt], index, count));
 	drawcalls.Unclock();
 }
 
@@ -552,7 +553,7 @@ void FGLRenderState::DrawIndexed(int dt, int index, int count, bool apply)
 		Apply();
 	}
 	drawcalls.Clock();
-	glDrawElements(dt2gl[dt], count, GL_UNSIGNED_INT, (void*)(intptr_t)(index * sizeof(uint32_t)));
+	RIFT_PERF_GL(RP_DRAW_ELEMENTS, "gles_renderstate.cpp:555", glDrawElements(dt2gl[dt], count, GL_UNSIGNED_INT, (void*)(intptr_t)(index * sizeof(uint32_t))));
 	drawcalls.Unclock();
 }
 
@@ -698,7 +699,7 @@ void FGLRenderState::ClearScreen()
 
 	glDisable(GL_DEPTH_TEST);
 
-	glDrawArrays(GL_TRIANGLE_STRIP, FFlatVertexBuffer::FULLSCREEN_INDEX, 4);
+	RIFT_PERF_GL(RP_DRAW_ARRAYS, "gles_renderstate.cpp:701", glDrawArrays(GL_TRIANGLE_STRIP, FFlatVertexBuffer::FULLSCREEN_INDEX, 4));
 
 	glEnable(GL_DEPTH_TEST);
 

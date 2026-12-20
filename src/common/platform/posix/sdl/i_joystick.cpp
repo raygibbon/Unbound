@@ -32,6 +32,7 @@
 #include "i_input.h"
 #include "keydef.h"
 #include "m_joy.h"
+#include "riftdeck/rift_touch.h"
 #include "tarray.h"
 #include "zstring.h"
 
@@ -327,6 +328,9 @@ public:
 	void SetEnabled(bool enabled)
 	{
 		SettingsChanged = true;
+#ifdef __ANDROID__
+		if (!enabled) RiftDeckTouch::ReleaseController(InstanceID);
+#endif
 		Enabled = enabled;
 	}
 
@@ -385,6 +389,17 @@ public:
 		}
 	}
 
+	void GenerateOwnedButtonEvents(int oldbuttons, int newbuttons, int numbuttons, int base)
+	{
+#ifdef __ANDROID__
+		int changed = oldbuttons ^ newbuttons;
+		for (int j = 0; j < numbuttons; ++j)
+			if (changed & (1 << j)) RiftDeckTouch::ControllerKey(InstanceID, base + j, (newbuttons & (1 << j)) != 0);
+#else
+		Joy_GenerateButtonEvents(oldbuttons, newbuttons, numbuttons, base);
+#endif
+	}
+
 	void ProcessGameControllerThumbstick(int index1, int index2, int base)
 	{
 		AxisInfo &axis1 = Axes[index1];
@@ -408,7 +423,7 @@ public:
 		axis2.Value = float(axisval2);
 
 		// We store all four buttons in the first axis and ignore the second.
-		Joy_GenerateButtonEvents(axis1.ButtonValue, buttonstate, 4, base);
+		GenerateOwnedButtonEvents(axis1.ButtonValue, buttonstate, 4, base);
 		axis1.ButtonValue = buttonstate;
 	}
 
@@ -427,7 +442,9 @@ public:
 		);
 
 		axis.Value = float(axisval);
-		Joy_GenerateButtonEvents(axis.ButtonValue, buttonstate, 1, base);
+		float rawTrigger = SDL_GameControllerGetAxis(Mapping, static_cast<SDL_GameControllerAxis>(index)) / 32767.0f;
+		buttonstate = RiftDeckTouch::PhysicalTrigger(rawTrigger, axis.ButtonValue != 0, buttonstate);
+		GenerateOwnedButtonEvents(axis.ButtonValue, buttonstate, 1, base);
 		axis.ButtonValue = buttonstate;
 	}
 
@@ -463,7 +480,7 @@ public:
 					&buttonstate
 				);
 
-				Joy_GenerateButtonEvents(info.ButtonValue, buttonstate, 2, KEY_JOYAXIS1PLUS + i*2);
+				GenerateOwnedButtonEvents(info.ButtonValue, buttonstate, 2, KEY_JOYAXIS1PLUS + i*2);
 				info.ButtonValue = buttonstate;
 			}
 			else if (i == 1)
@@ -485,7 +502,7 @@ public:
 				info_x.Value = axisval_x;
 				info_y.Value = axisval_y;
 
-				Joy_GenerateButtonEvents(info_x.ButtonValue, buttonstate, 4, KEY_JOYAXIS1PLUS + (i-1)*2);
+				GenerateOwnedButtonEvents(info_x.ButtonValue, buttonstate, 4, KEY_JOYAXIS1PLUS + (i-1)*2);
 				info_x.ButtonValue = buttonstate;
 			}
 		}
@@ -518,7 +535,7 @@ public:
 
 			if (i < 4)
 			{
-				Joy_GenerateButtonEvents(x.ButtonValue, buttonstate, 4, KEY_JOYPOV1_UP + i*4);
+				GenerateOwnedButtonEvents(x.ButtonValue, buttonstate, 4, KEY_JOYPOV1_UP + i*4);
 				x.ButtonValue = buttonstate;
 			}
 		}
@@ -671,6 +688,12 @@ static SDLInputJoystickManager *JoystickManager;
 void I_StartupJoysticks()
 {
 #ifndef NO_SDL_JOYSTICK
+#ifdef __ANDROID__
+	// SDL otherwise exposes the tablet's accelerometer as a three-axis
+	// joystick. Tilting or moving the device then generates menu navigation
+	// and gameplay input even when no controller is connected.
+	SDL_SetHintWithPriority(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0", SDL_HINT_OVERRIDE);
+#endif
 	if(SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC | SDL_INIT_GAMECONTROLLER) >= 0)
 		JoystickManager = new SDLInputJoystickManager();
 #endif
@@ -702,7 +725,12 @@ void I_GetAxes(float axes[NUM_AXIS_CODES])
 	if (use_joystick && JoystickManager)
 	{
 		JoystickManager->AddAxes(axes);
+		RiftDeckTouch::TransformPhysicalAxes(axes);
 	}
+
+	// RiftDeck touchscreen overlay: merge virtual analogue axes on top of
+	// any physical controller without overwriting it.
+	RiftDeckTouch::AddAxes(axes);
 }
 
 void I_Rumble(double high_freq, double low_freq, double left_trig, double right_trig)
@@ -725,7 +753,11 @@ void I_JoyConsumeEvent(int instanceID, event_t * event)
 		bool okay = use_joystick && JoystickManager && JoystickManager->IsJoystickEnabled(instanceID);
 		if (!okay) return;
 	}
+#ifdef __ANDROID__
+	RiftDeckTouch::ControllerKey(instanceID, event->data1, event->type == EV_KeyDown);
+#else
 	D_PostEvent(event);
+#endif
 }
 
 IJoystickConfig *I_UpdateDeviceList()

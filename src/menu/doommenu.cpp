@@ -151,6 +151,18 @@ DEFINE_ACTION_FUNCTION_NATIVE(DMenu, StartGameDirect, StartGameDirect)
 
 bool M_SetSpecialMenu(FName& menu, int param)
 {
+	// Actions belonging to the protected Unbound list menu. Keep these
+	// narrowly scoped rather than exposing arbitrary commands to list items.
+	if (menu == FName("UnboundQuickResume"))
+	{
+		M_ClearMenus();
+		return false;
+	}
+	if (menu == FName("UnboundQuickConsole"))
+	{
+		AddCommandString("menuconsole");
+		return false;
+	}
 	// some menus need some special treatment
 	switch (menu.GetIndex())
 	{
@@ -1470,6 +1482,20 @@ CCMD (menu_main)
 	if (gamestate == GS_FULLCONSOLE) gamestate = GS_MENUSCREEN;
 	M_StartControlPanel(true);
 	M_SetMenu(NAME_MainMenu, -1);
+}
+
+// Separate quick-settings entry point. It is deliberately not bound to an
+// existing controller or touch control; the input integration must preserve
+// the player's current bindings.
+CCMD (menu_unbound_quick)
+{
+	M_StartControlPanel(true);
+	M_SetMenu(FName("UnboundQuickSettings"), -1);
+}
+
+CCMD (unbound_quick_resume)
+{
+	M_ClearMenus();
 }
 
 CCMD (menu_load)

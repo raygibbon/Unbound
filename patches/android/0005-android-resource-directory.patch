@@ -1,0 +1,20 @@
+--- a/src/common/platform/posix/sdl/i_main.cpp
++++ b/src/common/platform/posix/sdl/i_main.cpp
+@@ -216,7 +216,16 @@
+ 
+ 	Args = new FArgs(argc, argv);
+ 
+-#ifdef PROGDIR
++#if defined(__ANDROID__)
++	const char *internalDir = SDL_AndroidGetInternalStoragePath();
++	if (!internalDir) return -1;
++	SDL_setenv("HOME", internalDir, 1);
++	SDL_setenv("XDG_CONFIG_HOME", internalDir, 1);
++	SDL_setenv("XDG_DATA_HOME", internalDir, 1);
++	SDL_setenv("XDG_CACHE_HOME", internalDir, 1);
++	progdir = internalDir;
++	progdir += "/";
++#elif defined(PROGDIR)
+ 	progdir = PROGDIR;
+ #else
+ 	char program[PATH_MAX];

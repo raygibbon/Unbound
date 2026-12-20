@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** gles_framebuffer.cpp
 **
@@ -179,8 +180,8 @@ void OpenGLFrameBuffer::CopyScreenToBuffer(int width, int height, uint8_t* scr)
 	GLRenderer->CopyToBackbuffer(&bounds, false);
 
 	// strictly speaking not needed as the glReadPixels should block until the scene is rendered, but this is to safeguard against shitty drivers
-	glFinish();
-	glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, scr);
+	RIFT_PERF_GL(RP_FINISH, "gles_framebuffer.cpp:182", glFinish());
+	RIFT_PERF_GL(RP_READ_PIXELS, "gles_framebuffer.cpp:183", glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, scr));
 }
 
 //===========================================================================
@@ -345,7 +346,7 @@ void OpenGLFrameBuffer::SetSceneRenderTarget(bool useSSAO)
 
 void OpenGLFrameBuffer::WaitForCommands(bool finish)
 {
-	glFinish();
+	RIFT_PERF_GL(RP_FINISH, "gles_framebuffer.cpp:348", glFinish());
 }
 
 
@@ -378,7 +379,7 @@ TArray<uint8_t> OpenGLFrameBuffer::GetScreenshotBuffer(int &pitch, ESSType &colo
 	TArray<uint8_t> pixels;
 	pixels.Resize(viewport.width * viewport.height * 3);
 	glPixelStorei(GL_PACK_ALIGNMENT, 1);
-	glReadPixels(viewport.left, viewport.top, viewport.width, viewport.height, GL_RGB, GL_UNSIGNED_BYTE, &pixels[0]);
+	RIFT_PERF_GL(RP_READ_PIXELS, "gles_framebuffer.cpp:381", glReadPixels(viewport.left, viewport.top, viewport.width, viewport.height, GL_RGB, GL_UNSIGNED_BYTE, &pixels[0]));
 	glPixelStorei(GL_PACK_ALIGNMENT, 4);
 
 	// Copy to screenshot buffer:
@@ -452,7 +453,7 @@ FTexture *OpenGLFrameBuffer::WipeStartScreen()
 
 	auto tex = new FWrapperTexture(viewport.width, viewport.height, 1);
 	tex->GetSystemTexture()->CreateTexture(nullptr, viewport.width, viewport.height, 0, false, "WipeStartScreen");
-	glFinish();
+	RIFT_PERF_GL(RP_FINISH, "gles_framebuffer.cpp:455", glFinish());
 	static_cast<FHardwareTexture*>(tex->GetSystemTexture())->Bind(0, false);
 
 	GLRenderer->mBuffers->BindCurrentFB();
@@ -474,7 +475,7 @@ FTexture *OpenGLFrameBuffer::WipeEndScreen()
 	const auto &viewport = screen->mScreenViewport;
 	auto tex = new FWrapperTexture(viewport.width, viewport.height, 1);
 	tex->GetSystemTexture()->CreateTexture(NULL, viewport.width, viewport.height, 0, false, "WipeEndScreen");
-	glFinish();
+	RIFT_PERF_GL(RP_FINISH, "gles_framebuffer.cpp:477", glFinish());
 	static_cast<FHardwareTexture*>(tex->GetSystemTexture())->Bind(0, false);
 	GLRenderer->mBuffers->BindCurrentFB();
 	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, viewport.left, viewport.top, viewport.width, viewport.height);

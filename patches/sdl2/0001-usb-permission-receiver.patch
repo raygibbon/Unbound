@@ -1,0 +1,47 @@
+--- a/android-project/app/src/main/java/org/libsdl/app/HIDDeviceManager.java
++++ b/android-project/app/src/main/java/org/libsdl/app/HIDDeviceManager.java
+@@ -78,6 +78,17 @@
+         }
+     };
+ 
++    // Permission result is app-private; keep it separate from system USB broadcasts.
++    private final BroadcastReceiver mUsbPermissionBroadcast = new BroadcastReceiver() {
++        @Override
++        public void onReceive(Context context, Intent intent) {
++            if (HIDDeviceManager.ACTION_USB_PERMISSION.equals(intent.getAction())) {
++                UsbDevice usbDevice = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
++                handleUsbDevicePermission(usbDevice, intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false));
++            }
++        }
++    };
++
+     private final BroadcastReceiver mBluetoothBroadcast = new BroadcastReceiver() {
+         @Override
+         public void onReceive(Context context, Intent intent) {
+@@ -192,8 +203,13 @@
+         IntentFilter filter = new IntentFilter();
+         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+-        filter.addAction(HIDDeviceManager.ACTION_USB_PERMISSION);
+         mContext.registerReceiver(mUsbBroadcast, filter);
++        IntentFilter permissionFilter = new IntentFilter(HIDDeviceManager.ACTION_USB_PERMISSION);
++        if (Build.VERSION.SDK_INT >= 33) {
++            mContext.registerReceiver(mUsbPermissionBroadcast, permissionFilter, Context.RECEIVER_NOT_EXPORTED);
++        } else {
++            mContext.registerReceiver(mUsbPermissionBroadcast, permissionFilter);
++        }
+ 
+         for (UsbDevice usbDevice : mUsbManager.getDeviceList().values()) {
+             handleUsbDeviceAttached(usbDevice);
+@@ -210,6 +226,11 @@
+         } catch (Exception e) {
+             // We may not have registered, that's okay
+         }
++        try {
++            mContext.unregisterReceiver(mUsbPermissionBroadcast);
++        } catch (Exception e) {
++            // We may not have registered, that's okay
++        }
+     }
+ 
+     private boolean isHIDDeviceInterface(UsbDevice usbDevice, UsbInterface usbInterface) {

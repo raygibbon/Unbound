@@ -1,3 +1,4 @@
+#include "riftdeck/perf_telemetry.h"
 /*
 ** gles_renderbuffers.cpp
 **
@@ -118,10 +119,10 @@ namespace OpenGLESRenderer
 		mSceneWidth = sceneWidth;
 		mSceneHeight = sceneHeight;
 
-		glBindTexture(GL_TEXTURE_2D, textureBinding);
+		RIFT_PERF_GL(RP_BIND_TEXTURE, "gles_renderbuffers.cpp:121", glBindTexture(GL_TEXTURE_2D, textureBinding));
 		glActiveTexture(activeTex);
 		glBindRenderbuffer(GL_RENDERBUFFER, 0);
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		RIFT_PERF_GL(RP_FRAMEBUFFER, "gles_renderbuffers.cpp:124", glBindFramebuffer(GL_FRAMEBUFFER, 0));
 
 		if (FailedCreate)
 		{
@@ -178,7 +179,7 @@ namespace OpenGLESRenderer
 		tex.Width = width;
 		tex.Height = height;
 		glGenTextures(1, &tex.handle);
-		glBindTexture(GL_TEXTURE_2D, tex.handle);
+		RIFT_PERF_GL(RP_BIND_TEXTURE, "gles_renderbuffers.cpp:181", glBindTexture(GL_TEXTURE_2D, tex.handle));
 
 		GLenum dataformat = 0, datatype = 0;
 		/*
@@ -206,7 +207,7 @@ namespace OpenGLESRenderer
 		dataformat = GL_RGBA;
 		datatype = GL_UNSIGNED_BYTE;
 
-		glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, dataformat, datatype, data);
+		RIFT_PERF_GL(RP_TEX_IMAGE, "gles_renderbuffers.cpp:209", glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, dataformat, datatype, data));
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -240,7 +241,7 @@ namespace OpenGLESRenderer
 	{
 		PPGLFrameBuffer fb;
 		glGenFramebuffers(1, &fb.handle);
-		glBindFramebuffer(GL_FRAMEBUFFER, fb.handle);
+		RIFT_PERF_GL(RP_FRAMEBUFFER, "gles_renderbuffers.cpp:243", glBindFramebuffer(GL_FRAMEBUFFER, fb.handle));
 
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorbuffer.handle, 0);
 		if (CheckFrameBufferCompleteness())
@@ -252,7 +253,7 @@ namespace OpenGLESRenderer
 	{
 		PPGLFrameBuffer fb;
 		glGenFramebuffers(1, &fb.handle);
-		glBindFramebuffer(GL_FRAMEBUFFER, fb.handle);
+		RIFT_PERF_GL(RP_FRAMEBUFFER, "gles_renderbuffers.cpp:255", glBindFramebuffer(GL_FRAMEBUFFER, fb.handle));
 
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorbuffer.handle, 0);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthstencil.handle);
@@ -266,7 +267,7 @@ namespace OpenGLESRenderer
 	{
 		PPGLFrameBuffer fb;
 		glGenFramebuffers(1, &fb.handle);
-		glBindFramebuffer(GL_FRAMEBUFFER, fb.handle);
+		RIFT_PERF_GL(RP_FRAMEBUFFER, "gles_renderbuffers.cpp:269", glBindFramebuffer(GL_FRAMEBUFFER, fb.handle));
 
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, colorbuffer.handle);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthstencil.handle);
@@ -280,7 +281,7 @@ namespace OpenGLESRenderer
 	{
 		PPGLFrameBuffer fb;
 		glGenFramebuffers(1, &fb.handle);
-		glBindFramebuffer(GL_FRAMEBUFFER, fb.handle);
+		RIFT_PERF_GL(RP_FRAMEBUFFER, "gles_renderbuffers.cpp:283", glBindFramebuffer(GL_FRAMEBUFFER, fb.handle));
 
 		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorbuffer0.handle, 0);
 		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthstencil.handle);
@@ -379,7 +380,7 @@ namespace OpenGLESRenderer
 
 	void FGLRenderBuffers::BindSceneFB(bool sceneData)
 	{
-		glBindFramebuffer(GL_FRAMEBUFFER, mSceneFB.handle);
+		RIFT_PERF_GL(RP_FRAMEBUFFER, "gles_renderbuffers.cpp:382", glBindFramebuffer(GL_FRAMEBUFFER, mSceneFB.handle));
 	}
 
 	//==========================================================================
@@ -414,7 +415,7 @@ namespace OpenGLESRenderer
 
 	void FGLRenderBuffers::BindOutputFB()
 	{
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		RIFT_PERF_GL(RP_FRAMEBUFFER, "gles_renderbuffers.cpp:417", glBindFramebuffer(GL_FRAMEBUFFER, 0));
 	}
 
 	//==========================================================================

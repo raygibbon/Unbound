@@ -40,6 +40,9 @@
 #include "fs_decompress.h"
 #include "fs_files.h"
 #include "fs_swap.h"
+#ifdef __ANDROID__
+#include "riftdeck/perf_telemetry.h"
+#endif
 
 namespace FileSys {
 	using namespace byteswap;
@@ -176,6 +179,10 @@ public:
 
 	ptrdiff_t Read (void *buffer, ptrdiff_t olen) override
 	{
+#ifdef __ANDROID__
+        const bool traceDecompression = RiftPerfIsEnabled();
+        const uint64_t traceStart = traceDecompression ? RiftPerfNowNs() : 0;
+#endif
 		int err = 0;
 
 		if (File == nullptr)
@@ -216,7 +223,12 @@ public:
 			return 0;
 		}
 
-		return olen - Stream.avail_out;
+        const ptrdiff_t produced = olen - Stream.avail_out;
+#ifdef __ANDROID__
+        if (traceDecompression)
+            RiftPerfRecordStorageDecompression(static_cast<uint64_t>(produced), RiftPerfNowNs() - traceStart);
+#endif
+		return produced;
 	}
 
 	void FillBuffer ()

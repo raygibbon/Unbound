@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider android:name="org.riftdeck.app.PrivateContentTestProvider"
+            android:authorities="org.riftdeck.app.test.privatecontent"
+            android:exported="true" />
+    </application>
+</manifest>
