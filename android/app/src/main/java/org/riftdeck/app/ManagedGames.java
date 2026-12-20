@@ -115,17 +115,29 @@ final class ManagedGames {
     static ArrayList<Game> list(File root) { return list(root, false); }
     static ArrayList<Game> listMods(File root) { return list(root, true); }
     private static ArrayList<Game> list(File root, boolean mod) {
-        ArrayList<Game> games = new ArrayList<>(); File[] dirs = root.listFiles();
-        if (dirs == null) return games;
+        ArrayList<Game> games = new ArrayList<>();
+        checkDiscoveryInterrupted();
+        if (!root.exists()) return games;
+        File[] dirs = root.listFiles();
+        if (dirs == null) throw new IllegalStateException("Cannot enumerate managed content directory: " + root);
         Arrays.sort(dirs, Comparator.comparing(File::getName));
         for (File dir : dirs) {
+            checkDiscoveryInterrupted();
             if (!dir.isDirectory() || !dir.getName().matches("[0-9a-f]{64}")) continue;
-            File[] files = dir.listFiles(); if (files == null) continue;
-            for (File file : files) if (file.isFile() && (mod ? supportedModName(file.getName()) : supportedName(file.getName()))) {
-                try { games.add(new Game(file, mod ? WadInfo.readMod(file, file.getName()) : WadInfo.read(file), dir.getName())); } catch (IOException ignored) { }
+            File[] files = dir.listFiles();
+            if (files == null) throw new IllegalStateException("Cannot enumerate managed content directory: " + dir);
+            for (File file : files) {
+                checkDiscoveryInterrupted();
+                if (file.isFile() && (mod ? supportedModName(file.getName()) : supportedName(file.getName()))) {
+                    try { games.add(new Game(file, mod ? WadInfo.readMod(file, file.getName()) : WadInfo.read(file), dir.getName())); } catch (IOException ignored) { }
+                }
             }
         }
+        checkDiscoveryInterrupted();
         games.sort(INVENTORY_ORDER);
         return games;
+    }
+    private static void checkDiscoveryInterrupted() {
+        if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Managed content discovery cancelled");
     }
 }

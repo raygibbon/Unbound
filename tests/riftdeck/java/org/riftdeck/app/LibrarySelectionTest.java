@@ -6,6 +6,17 @@ import java.util.Collections;
 
 public final class LibrarySelectionTest {
     public static void main(String[] args) {
+        try {
+            java.io.File file = java.io.File.createTempFile("unbound-discovery", ".tmp");
+            try {
+                try { ManagedGames.list(file); throw new AssertionError("non-directory root accepted"); }
+                catch (IllegalStateException expected) { }
+                Thread.currentThread().interrupt();
+                try { ManagedGames.list(file); throw new AssertionError("interrupted scan accepted"); }
+                catch (IllegalStateException expected) { }
+                finally { Thread.interrupted(); }
+            } finally { if (!file.delete()) throw new AssertionError("fixture cleanup failed"); }
+        } catch (java.io.IOException e) { throw new AssertionError(e); }
         ManagedGames.Game later = new ManagedGames.Game(new java.io.File("same.wad"), WadInfo.stored("Same", 1, false), "b");
         ManagedGames.Game earlier = new ManagedGames.Game(new java.io.File("same.wad"), WadInfo.stored("Same", 1, false), "a");
         java.util.ArrayList<ManagedGames.Game> tied = new java.util.ArrayList<>(java.util.Arrays.asList(later, earlier));
