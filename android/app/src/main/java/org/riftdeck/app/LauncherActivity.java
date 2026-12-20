@@ -55,6 +55,8 @@ public final class LauncherActivity extends Activity {
     private ContentCatalog catalog;
     private LibraryRepository libraryRepository;
     private GamePackStore packStore;
+    private ControllerConfigStore controllerConfig;
+    private final java.util.concurrent.ExecutorService background = java.util.concurrent.Executors.newFixedThreadPool(3);
     private android.os.CancellationSignal scanCancel;
     private String pendingExport;
     private String pendingLocateCategory, pendingLocateId, pendingReconnectCategory, pendingReconnectUri;
@@ -66,6 +68,7 @@ public final class LauncherActivity extends Activity {
         theme = new UnboundTheme(this); overrides = new ArtworkOverrides(this); catalog = new ContentCatalog(this);
         libraryRepository = new LibraryRepository(catalog, library(), modLibrary(), new File(getFilesDir(), "launch-content"));
         packStore = new GamePackStore(getPreferences(MODE_PRIVATE));
+        controllerConfig = new ControllerConfigStore(this, getPreferences(MODE_PRIVATE), getLocalClassName());
         if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
         selectedId = state != null ? state.getString("selected_game") : getPreferences(MODE_PRIVATE).getString("selected_game", null);
         selectedPackId = state != null ? state.getString("selected_pack_tile") : getPreferences(MODE_PRIVATE).getString("selected_pack_tile", null);
@@ -273,7 +276,7 @@ public final class LauncherActivity extends Activity {
                         android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 62); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
                     }
                 }
-                if (!visiblePacks.isEmpty()) new Thread(() -> {
+                if (!visiblePacks.isEmpty()) background.execute(() -> {
                     ArrayList<ManagedGames.Game> mods = libraryRepository.modInventory();
                     java.util.HashSet<String> availableMods = new java.util.HashSet<>();
                     for (ManagedGames.Game mod : mods) if (mod.available) availableMods.add(modId(mod));
@@ -284,7 +287,7 @@ public final class LauncherActivity extends Activity {
                             if (status != null) { status.setText("Missing mod · needs attention"); status.setContentDescription("Game Pack has missing mods"); }
                         }
                     });
-                }, "pack-content-check").start();
+                });
             }
         } else if (section == 1) {
             addButton(panel, modImport); Button addModFile = new Button(this); addModFile.setText("Add File"); addModFile.setEnabled(!busy); addModFile.setOnClickListener(v -> selectDocuments(SELECT_MODS)); addButton(panel, addModFile); Button chooseMods = new Button(this); chooseMods.setText("Select mods and load order"); chooseMods.setOnClickListener(v -> selectMods()); addButton(panel, chooseMods); Button reorder = new Button(this); reorder.setText("Change mod order"); reorder.setOnClickListener(v -> reorderMods()); addButton(panel, reorder);
@@ -299,9 +302,9 @@ public final class LauncherActivity extends Activity {
                     row.addView(label(overrides.name("mod", mod.hash, mod.wad.getName()) + "\n" + (mod.info.size / 1048576) + " MB · Compatibility not verified", 12), new LinearLayout.LayoutParams(0, -2, 1)); list.addView(row);
                 }
             }; render.run();
-            new Thread(() -> { ArrayList<ManagedGames.Game> found = visibleMods();
+            background.execute(() -> { ArrayList<ManagedGames.Game> found = visibleMods();
                 runOnUiThread(() -> { if (!isDestroyed() && currentSection == 1 && list.isAttachedToWindow()) { mods.clear(); mods.addAll(found); render.run(); } });
-            }, "mod-library-scan").start();
+            });
             search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence x, int start, int count, int after) {} public void onTextChanged(CharSequence x, int start, int before, int count) { render.run(); } public void afterTextChanged(android.text.Editable x) {} });
         }
         else if (section == 2) {
@@ -475,7 +478,7 @@ public final class LauncherActivity extends Activity {
         cancelImport.set(false);
         scanCancel = new android.os.CancellationSignal();
         busy = true; showGames("Registering files…");
-        new Thread(() -> {
+        background.execute(() -> {
             int count = 0; ArrayList<String> errors = new ArrayList<>();
             for (Uri uri : uris) {
                 if (cancelImport.get()) break;
@@ -492,7 +495,7 @@ public final class LauncherActivity extends Activity {
                 "Registered and fingerprinted " + count + " file(s)." +
                     (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(result); } });
-        }, "register-documents").start();
+        });
     }
     private ArrayList<ManagedGames.Game> visibleGames() {
         return new ArrayList<>(libraryGames);
@@ -558,7 +561,7 @@ public final class LauncherActivity extends Activity {
             .setNegativeButton("Cancel", null).setPositiveButton("Remove", (dialog, which) -> {
                 if (busy) return;
                 busy = true; showGames("Removing local resource copies…"); cancel.setEnabled(false);
-                new Thread(() -> {
+                background.execute(() -> {
                     String problem = null;
                     try (EngineLock lock = EngineLock.acquire(getFilesDir(), 1000)) {
                         File root = new File(getFilesDir(), "launch-content");
@@ -570,7 +573,7 @@ public final class LauncherActivity extends Activity {
                         busy = false; refresh(error == null ? "Local copies removed." : "Cannot remove local copies: " + error);
                         if (error != null) new AlertDialog.Builder(this).setTitle("Cannot remove local copies").setMessage(error).setPositiveButton("OK", null).show();
                     });
-                }, "local-content-remove").start();
+                });
             }).show();
     }
 
@@ -869,7 +872,7 @@ public final class LauncherActivity extends Activity {
         final android.os.CancellationSignal cancellation = new android.os.CancellationSignal();
         scanCancel = cancellation; cancelImport.set(false); busy = true;
         showGames("Reconciling inventory…");
-        new Thread(() -> {
+        background.execute(() -> {
             ArrayList<String> errors = new ArrayList<>();
             int scannedFolders = 0, added = 0, updated = 0, relocated = 0, duplicates = 0, missing = 0, inaccessible = 0;
             for (Uri tree : folders) {
@@ -893,7 +896,7 @@ public final class LauncherActivity extends Activity {
                 " (" + accessibleIndividuals + " individual documents available)." +
                 (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(result); } });
-        }, "catalog-scan").start();
+        });
     }
     private static final class Source {
         final Uri uri; final String name; final long size, modified;
@@ -937,7 +940,7 @@ public final class LauncherActivity extends Activity {
     }
     private void importSources(Uri tree, ArrayList<Uri> selected, boolean mods) {
         cancelImport.set(false); busy = true; showGames("Reading selected documents…");
-        new Thread(() -> {
+        background.execute(() -> {
             int imported = 0; ArrayList<String> errors = new ArrayList<>();
             try {
                 ArrayList<Source> sources = new ArrayList<>();
@@ -969,7 +972,7 @@ public final class LauncherActivity extends Activity {
             final String result = "Imported or verified " + imported + (mods ? " mod(s)." : " game(s).") +
                 (errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", errors));
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; refresh(result); } });
-        }, "iwad-import").start();
+        });
     }
     private SeekBar settingSlider(LinearLayout panel, String label, int min, int max, int value) { return settingSlider(panel, label, min, max, value, "%"); }
     private SeekBar settingSlider(LinearLayout panel, String label, int min, int max, int value, String suffix) {
@@ -1282,46 +1285,19 @@ public final class LauncherActivity extends Activity {
     }
     private String profileOptionsKey(ManagedGames.Game game) { return "options." + game.hash + "." + currentPack(game); }
     private android.content.SharedPreferences controllerProfile(ManagedGames.Game game, String pack) {
-        return getSharedPreferences("controller." + game.hash + (pack.isEmpty() ? "" : "." + pack), MODE_PRIVATE);
+        return controllerConfig.profile(game.hash, pack);
     }
     private android.content.SharedPreferences activeControllerProfile(ManagedGames.Game game) {
         return getSharedPreferences(activeControllerProfileName(game), MODE_PRIVATE);
     }
     private String activeControllerProfileName(ManagedGames.Game game) {
-        String pack = currentPack(game);
-        android.content.SharedPreferences packProfile = pack.isEmpty() ? null : controllerProfile(game, pack);
-        android.content.SharedPreferences gameProfile = controllerProfile(game, "");
-        int scope = ControllerProfiles.resolve(packProfile != null,
-            packProfile != null && packProfile.getBoolean("profile.active", false), gameProfile.getBoolean("profile.active", false));
-        return scope == ControllerProfiles.PACK ? "controller." + game.hash + "." + pack :
-            scope == ControllerProfiles.GAME ? "controller." + game.hash : getLocalClassName();
+        return controllerConfig.activeName(game.hash, currentPack(game));
     }
     private String assignedControllerProfileName(ManagedGames.Game game, String component) {
-        String pack = currentPack(game);
-        if (pack.isEmpty()) return activeControllerProfileName(game);
-        android.content.SharedPreferences gameProfile = controllerProfile(game, ""), packProfile = controllerProfile(game, pack);
-        boolean gameActive = gameProfile.getBoolean("profile.active", false), packActive = packProfile.getBoolean("profile.active", false);
-        int inherited = ControllerProfiles.resolve(true, packActive, gameActive);
-        String assignment;
-        try { assignment = getPreferences(MODE_PRIVATE).getString("pack.controller." + component + "." + game.hash + "." + pack, ""); }
-        catch (ClassCastException e) { throw new IllegalStateException("The assigned " + component + " controller profile is invalid."); }
-        int scope = ControllerProfiles.resolveAssignment(assignment, inherited, gameActive, packActive);
-        if (scope < 0) throw new IllegalStateException("The assigned " + component + " controller profile is unavailable. Choose an existing profile in pack actions.");
-        return scope == ControllerProfiles.PACK ? "controller." + game.hash + "." + pack :
-            scope == ControllerProfiles.GAME ? "controller." + game.hash : getLocalClassName();
+        return controllerConfig.assignedName(game.hash, currentPack(game), component);
     }
     private void copyControllerProfile(android.content.SharedPreferences from, android.content.SharedPreferences to) {
-        android.content.SharedPreferences.Editor edit = to.edit().clear();
-        for (java.util.Map.Entry<String, ?> entry : from.getAll().entrySet()) {
-            String key = entry.getKey(); Object value = entry.getValue();
-            if (!key.startsWith("touch.") && !key.startsWith("layout.") && !key.startsWith("menu_layout.") && !key.startsWith("physical.")) continue;
-            if (value instanceof Integer) edit.putInt(key, (Integer)value);
-            else if (value instanceof Boolean) edit.putBoolean(key, (Boolean)value);
-            else if (value instanceof String) edit.putString(key, (String)value);
-            else if (value instanceof Float) edit.putFloat(key, (Float)value);
-            else if (value instanceof Long) edit.putLong(key, (Long)value);
-        }
-        edit.putBoolean("profile.active", true).apply();
+        ControllerConfigStore.copy(from, to);
     }
     private void showControllerProfile(ManagedGames.Game game) {
         String pack = currentPack(game);
@@ -1636,7 +1612,7 @@ public final class LauncherActivity extends Activity {
                 edit.putString("selected_pack_tile", id).apply(); selectedPackId = id;
                 showGames((duplicate ? "Copied mods, audio and frame cap; engine settings and saves remain separate: " : "Renamed pack: ") + name);
                 if (currentSection == 0 || currentSection == 2) showSection(currentSection);
-                if (duplicate && !original.isEmpty()) new Thread(() -> {
+                if (duplicate && !original.isEmpty()) background.execute(() -> {
                     String error = null;
                     try { overrides.copyPackArtwork(original, id); } catch (IOException e) { error = message(e); }
                     String problem = error; runOnUiThread(() -> {
@@ -1645,7 +1621,7 @@ public final class LauncherActivity extends Activity {
                             updateLaunchSummary(); if (currentSection == 0) showSection(0);
                         }
                     });
-                }, "pack-artwork-copy").start();
+                });
             }).show();
     }
     private void copyEngineConfigForNewPack(ManagedGames.Game game, String sourcePack, ArrayList<String> mods, String newPack) throws IOException {
@@ -1654,7 +1630,7 @@ public final class LauncherActivity extends Activity {
     }
     private void importManifest(Uri uri) {
         busy = true; showGames("Reading pack manifest…"); cancel.setEnabled(false);
-        new Thread(() -> {
+        background.execute(() -> {
             PackManifest manifest = null; ArrayList<String> ids = new ArrayList<>(); String error = null;
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException("Cannot open manifest");
@@ -1687,11 +1663,11 @@ public final class LauncherActivity extends Activity {
                 for (ManagedGames.Game game : games) if (game.fingerprint.equals(result.base)) { selectGame(game); break; }
                 if (contentPanel != null) showSection(currentSection);
             });
-        }, "pack-import").start();
+        });
     }
     private void exportManifest(Uri uri, String data) {
         busy = true; showGames("Writing pack manifest…"); cancel.setEnabled(false);
-        new Thread(() -> {
+        background.execute(() -> {
             String error = null;
             try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                 if (out == null) throw new IOException("Cannot open destination");
@@ -1699,7 +1675,7 @@ public final class LauncherActivity extends Activity {
             } catch (Exception e) { error = message(e); }
             String problem = error;
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; showGames(problem == null ? "Pack manifest exported." : "Cannot export pack: " + problem); } });
-        }, "pack-export").start();
+        });
     }
     private static String modId(ManagedGames.Game mod) { return mod.hash + "/" + mod.wad.getName(); }
     private ArrayList<String> selectedMods(ManagedGames.Game game) {
@@ -1829,7 +1805,7 @@ public final class LauncherActivity extends Activity {
         busy = true; showGames("Preparing " + game.info.name + "…"); cancel.setEnabled(false);
         AlertDialog preparation = new AlertDialog.Builder(this).setTitle("Preparing game")
             .setMessage("Checking selected content…").setCancelable(false).show();
-        new Thread(() -> {
+        background.execute(() -> {
             String error = null, basePath = game.wad.getAbsolutePath();
             ArrayList<String> modPaths = new ArrayList<>();
             File profile = new File(getFilesDir(), "profiles/" + ModSelection.packProfileId(game.hash, requestedMods, packId));
@@ -1918,7 +1894,7 @@ public final class LauncherActivity extends Activity {
                     catch (RuntimeException e) { gameStarting = false; busy = false; showGames("Cannot start game: " + message(e)); }
                 }
             });
-        }, "game-prepare").start();
+        });
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
@@ -1936,6 +1912,7 @@ public final class LauncherActivity extends Activity {
     @Override protected void onDestroy() {
         cancelImport.set(true);
         if (scanCancel != null) scanCancel.cancel();
+        background.shutdownNow();
         super.onDestroy();
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -1944,9 +1921,9 @@ public final class LauncherActivity extends Activity {
             String kind = pendingArtworkKind, hash = pendingArtworkHash; pendingArtworkKind = null; pendingArtworkHash = null;
             if (result == RESULT_OK && data != null && data.getData() != null && kind != null && hash != null) {
                 Uri uri = data.getData(); busy = true; showGames("Importing artwork…");
-                new Thread(() -> { String error = null; try { overrides.importImage(kind, hash, uri); } catch (Exception e) { error = message(e); }
+                background.execute(() -> { String error = null; try { overrides.importImage(kind, hash, uri); } catch (Exception e) { error = message(e); }
                     String problem = error; runOnUiThread(() -> { if (!isDestroyed()) { if (problem == null && "pack".equals(kind)) getPreferences(MODE_PRIVATE).edit().putString("pack.artwork." + hash, "custom").apply(); busy = false; showGames(problem == null ? "Artwork saved." : "Cannot import artwork: " + problem); showSection(currentSection); } });
-                }, "artwork-import").start();
+                });
             }
             return;
         }
@@ -1976,7 +1953,7 @@ public final class LauncherActivity extends Activity {
             if (category == null || expectedId == null) { showGames("Repair context was lost; choose the missing entry and retry."); return; }
             cancelImport.set(false); scanCancel = new android.os.CancellationSignal();
             Uri uri = data.getData(); busy = true; showGames("Verifying located content…");
-            new Thread(() -> {
+            background.execute(() -> {
                 String error = null;
                 try {
                     getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -1986,7 +1963,7 @@ public final class LauncherActivity extends Activity {
                 String problem = error;
                 runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(problem == null ?
                     "Missing content reference repaired." : "Cannot repair reference: " + problem); showSection(5); } });
-            }, "inventory-locate").start();
+            });
             return;
         }
         if (request == SELECT_RECONNECT) {
