@@ -38,6 +38,41 @@ final class GamePackStore {
             .putString("pack.current." + base, id).putString("selected_pack_tile", id)
             .putLong("pack.created." + base + "." + id, now).putLong("pack.modified." + base + "." + id, now).apply();
     }
+    void importPack(String base, String id, String name, List<String> mods) {
+        if (!GamePackLibrary.validId(id)) throw new IllegalArgumentException("Invalid pack identity");
+        ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + base, ""));
+        if (ids.contains(id)) throw new IllegalArgumentException("Pack already exists");
+        ids.add(id);
+        prefs.edit().putString("pack.ids." + base, ModSelection.encode(ids))
+            .putString("pack.name." + base + "." + id, name).putInt("pack.version." + base + "." + id, 1)
+            .putString("pack.current." + base, id).putString(modKey(base, id), ModSelection.encode(mods)).apply();
+    }
+    void renameOrDuplicate(String base, String original, String id, String name, boolean duplicate, String sourceMods, long now) {
+        String sourceOptions = "options." + base + "." + original;
+        SharedPreferences.Editor edit = prefs.edit().putString("pack.name." + base + "." + id, name)
+            .putLong("pack.modified." + base + "." + id, now);
+        if (duplicate) {
+            ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + base, "")); ids.add(id);
+            String destination = "options." + base + "." + id;
+            edit.putString("pack.ids." + base, ModSelection.encode(ids)).putString("pack.current." + base, id)
+                .putInt("pack.version." + base + "." + id, 1)
+                .putString("pack.description." + base + "." + id, original.isEmpty() ? "" : prefs.getString("pack.description." + base + "." + original, ""))
+                .putLong("pack.created." + base + "." + id, now).putString(modKey(base, id), sourceMods)
+                .putBoolean(destination + ".configured", prefs.getBoolean(sourceOptions + ".configured", false))
+                .putInt(destination + ".master", prefs.getInt(sourceOptions + ".master", 50))
+                .putInt(destination + ".effects", prefs.getInt(sourceOptions + ".effects", 100))
+                .putInt(destination + ".music", prefs.getInt(sourceOptions + ".music", 100))
+                .putInt(destination + ".fps", prefs.getInt(sourceOptions + ".fps", 0));
+            if (!original.isEmpty()) {
+                edit.putString("pack.artwork." + id, prefs.getString("pack.artwork." + original, "custom"));
+                for (String component : new String[]{"gameplay", "menu", "physical"}) {
+                    String assignment = prefs.getString("pack.controller." + component + "." + base + "." + original, "");
+                    if (!assignment.isEmpty()) edit.putString("pack.controller." + component + "." + base + "." + id, assignment);
+                }
+            }
+        }
+        edit.putString("selected_pack_tile", id).apply();
+    }
     void remove(String base, String id) {
         if (!GamePackLibrary.validId(id) || !id.equals(current(base))) throw new IllegalArgumentException("Pack is not selected");
         ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + base, "")); ids.remove(id);

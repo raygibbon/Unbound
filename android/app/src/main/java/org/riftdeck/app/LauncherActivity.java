@@ -56,6 +56,7 @@ public final class LauncherActivity extends Activity {
     private LibraryRepository libraryRepository;
     private GamePackStore packStore;
     private ControllerConfigStore controllerConfig;
+    private ProfileConfigStore profileConfig;
     private EnginePreparation enginePreparation;
     private final java.util.concurrent.ExecutorService background = java.util.concurrent.Executors.newFixedThreadPool(3);
     private android.os.CancellationSignal scanCancel;
@@ -70,6 +71,7 @@ public final class LauncherActivity extends Activity {
         libraryRepository = new LibraryRepository(catalog, library(), modLibrary(), new File(getFilesDir(), "launch-content"));
         enginePreparation = new EnginePreparation(this, catalog, libraryRepository);
         packStore = new GamePackStore(getPreferences(MODE_PRIVATE));
+        profileConfig = new ProfileConfigStore(getPreferences(MODE_PRIVATE));
         controllerConfig = new ControllerConfigStore(this, getPreferences(MODE_PRIVATE), getLocalClassName());
         if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
         selectedId = state != null ? state.getString("selected_game") : getPreferences(MODE_PRIVATE).getString("selected_game", null);
@@ -1285,7 +1287,7 @@ public final class LauncherActivity extends Activity {
     private String currentPackName(ManagedGames.Game game) {
         return packStore.name(game.hash, currentPack(game));
     }
-    private String profileOptionsKey(ManagedGames.Game game) { return "options." + game.hash + "." + currentPack(game); }
+    private String profileOptionsKey(ManagedGames.Game game) { return ProfileConfigStore.key(game.hash, currentPack(game)); }
     private android.content.SharedPreferences controllerProfile(ManagedGames.Game game, String pack) {
         return controllerConfig.profile(game.hash, pack);
     }
@@ -1477,14 +1479,11 @@ public final class LauncherActivity extends Activity {
             }).setNegativeButton("Cancel", null).show();
     }
     private String[] profileArguments(ManagedGames.Game game) {
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String key = profileOptionsKey(game);
-        if (!prefs.getBoolean(key + ".configured", false)) return new String[0];
-        return ProfileOptions.arguments(prefs.getInt(key + ".master", 50), prefs.getInt(key + ".effects", 100),
-            prefs.getInt(key + ".music", 100), prefs.getInt(key + ".fps", 0));
+        return profileConfig.arguments(game.hash, currentPack(game));
     }
     private void showProfileSettings() {
         ManagedGames.Game game = selectedGame(); if (game == null || busy) return;
-        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String key = profileOptionsKey(game);
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String pack = currentPack(game); String key = ProfileConfigStore.key(game.hash, pack);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density); panel.setPadding(pad, 0, pad, 0);
         SeekBar master = settingSlider(panel, "Master volume", 0, 100, prefs.getInt(key + ".master", 50));
@@ -1498,11 +1497,9 @@ public final class LauncherActivity extends Activity {
         fps.setSelection(Math.max(0, Math.min(2, prefs.getInt(key + ".fps", 0)))); panel.addView(fps);
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
         new AlertDialog.Builder(this).setTitle("Audio and frame cap: " + currentPackName(game)).setView(scroll)
-            .setPositiveButton("Save", (dialog, which) -> prefs.edit().putBoolean(key + ".configured", true)
-                .putInt(key + ".master", master.getProgress()).putInt(key + ".effects", effects.getProgress())
-                .putInt(key + ".music", music.getProgress()).putInt(key + ".fps", fps.getSelectedItemPosition()).apply())
-            .setNeutralButton("Restore defaults", (dialog, which) -> prefs.edit().putBoolean(key + ".configured", true)
-                .putInt(key + ".master", 50).putInt(key + ".effects", 100).putInt(key + ".music", 100).putInt(key + ".fps", 0).apply())
+            .setPositiveButton("Save", (dialog, which) -> profileConfig.save(game.hash, pack,
+                master.getProgress(), effects.getProgress(), music.getProgress(), fps.getSelectedItemPosition()))
+            .setNeutralButton("Restore defaults", (dialog, which) -> profileConfig.save(game.hash, pack, 50, 100, 100, 0))
             .setNegativeButton("Cancel", null).show();
     }
     private String modPreference(ManagedGames.Game game) {
@@ -1575,7 +1572,7 @@ public final class LauncherActivity extends Activity {
         if (game == null) return;
         android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String original = currentPack(game);
         if (!duplicate && original.isEmpty()) { showGames("The default pack cannot be renamed."); return; }
-        String sourceOptions = profileOptionsKey(game); String sourceMods = prefs.getString(modPreference(game), "");
+        String sourceMods = prefs.getString(modPreference(game), "");
         EditText input = new EditText(this); input.setSingleLine(true);
         input.setText(saveSelection && original.isEmpty() ? game.wad.getName() + " pack" : currentPackName(game) + (duplicate ? " copy" : ""));
         new AlertDialog.Builder(this).setTitle(saveSelection ? "Save as Game Pack" : duplicate ? "Duplicate pack" : "Rename pack").setView(input).setNegativeButton("Cancel", null)
@@ -1587,31 +1584,10 @@ public final class LauncherActivity extends Activity {
                     try { copyEngineConfigForNewPack(game, original, ModSelection.decode(sourceMods), id); }
                     catch (IOException e) { showGames("Cannot create pack configuration: " + message(e)); return; }
                 }
-                long now = System.currentTimeMillis();
-                android.content.SharedPreferences.Editor edit = prefs.edit().putString("pack.name." + game.hash + "." + id, name)
-                    .putLong("pack.modified." + game.hash + "." + id, now);
-                if (duplicate) {
-                    ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + game.hash, "")); ids.add(id);
-                    String destination = "options." + game.hash + "." + id;
-                    edit.putString("pack.ids." + game.hash, ModSelection.encode(ids)).putString("pack.current." + game.hash, id)
-                        .putInt("pack.version." + game.hash + "." + id, 1)
-                        .putString("pack.description." + game.hash + "." + id, original.isEmpty() ? "" : prefs.getString("pack.description." + game.hash + "." + original, ""))
-                        .putLong("pack.created." + game.hash + "." + id, now)
-                        .putString("mods." + game.hash + "." + id, sourceMods)
-                        .putBoolean(destination + ".configured", prefs.getBoolean(sourceOptions + ".configured", false))
-                        .putInt(destination + ".master", prefs.getInt(sourceOptions + ".master", 50))
-                        .putInt(destination + ".effects", prefs.getInt(sourceOptions + ".effects", 100))
-                        .putInt(destination + ".music", prefs.getInt(sourceOptions + ".music", 100))
-                        .putInt(destination + ".fps", prefs.getInt(sourceOptions + ".fps", 0));
-                    if (!original.isEmpty()) edit.putString("pack.artwork." + id, prefs.getString("pack.artwork." + original, "custom"));
-                    if (!original.isEmpty()) for (String component : new String[]{"gameplay", "menu", "physical"}) {
-                        String assignment = prefs.getString("pack.controller." + component + "." + game.hash + "." + original, "");
-                        if (!assignment.isEmpty()) edit.putString("pack.controller." + component + "." + game.hash + "." + id, assignment);
-                    }
-                    if (!original.isEmpty() && controllerProfile(game, original).getBoolean("profile.active", false))
-                        copyControllerProfile(controllerProfile(game, original), controllerProfile(game, id));
-                }
-                edit.putString("selected_pack_tile", id).apply(); selectedPackId = id;
+                if (duplicate && !original.isEmpty() && controllerProfile(game, original).getBoolean("profile.active", false))
+                    copyControllerProfile(controllerProfile(game, original), controllerProfile(game, id));
+                packStore.renameOrDuplicate(game.hash, original, id, name, duplicate, sourceMods, System.currentTimeMillis());
+                selectedPackId = id;
                 showGames((duplicate ? "Copied mods, audio and frame cap; engine settings and saves remain separate: " : "Renamed pack: ") + name);
                 if (currentSection == 0 || currentSection == 2) showSection(currentSection);
                 if (duplicate && !original.isEmpty()) background.execute(() -> {
@@ -1654,13 +1630,8 @@ public final class LauncherActivity extends Activity {
                 if (isDestroyed()) return;
                 busy = false;
                 if (problem != null) { showGames("Cannot import pack: " + problem); return; }
-                android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE); String id = UUID.randomUUID().toString();
-                ArrayList<String> packs = ModSelection.decode(prefs.getString("pack.ids." + result.base, "")); packs.add(id);
-                prefs.edit().putString("pack.ids." + result.base, ModSelection.encode(packs))
-                    .putString("pack.name." + result.base + "." + id, result.name)
-                    .putInt("pack.version." + result.base + "." + id, 1)
-                    .putString("pack.current." + result.base, id)
-                    .putString("mods." + result.base + "." + id, ModSelection.encode(ids)).apply();
+                String id = UUID.randomUUID().toString();
+                packStore.importPack(result.base, id, result.name, ids);
                 refresh("Imported pack: " + result.name);
                 for (ManagedGames.Game game : games) if (game.fingerprint.equals(result.base)) { selectGame(game); break; }
                 if (contentPanel != null) showSection(currentSection);
