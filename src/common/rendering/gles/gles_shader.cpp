@@ -65,8 +65,10 @@ void SaveCachedProgramBinary(const FString &, const FString &, const TArray<uint
 extern "C" void *SDL_GL_GetProcAddress(const char *name);
 using GetBinaryProc = void (APIENTRY *)(GLuint, GLsizei, GLsizei *, GLenum *, void *);
 using SetBinaryProc = void (APIENTRY *)(GLuint, GLenum, const void *, GLint);
+using ProgramParameterProc = void (APIENTRY *)(GLuint, GLenum, GLint);
 static GetBinaryProc getBinary = nullptr;
 static SetBinaryProc setBinary = nullptr;
+static ProgramParameterProc binaryHint = nullptr;
 static std::vector<GLint> supportedFormats;
 // Opt in until binary restore and visual output have been validated on devices.
 CVAR(Bool, gles_program_binary_cache, false, CVAR_ARCHIVE)
@@ -77,12 +79,22 @@ bool IsShaderCacheActive()
 #ifdef __ANDROID__
     if (!cacheChecked) {
         cacheChecked = true;
-        if (GLESHasExtension("GL_OES_get_program_binary")) {
+        const char *version = (const char *)glGetString(GL_VERSION);
+        int major = 0;
+        if (version && sscanf(version, "OpenGL ES %d", &major) == 1 && major >= 3) {
+            getBinary = (GetBinaryProc)SDL_GL_GetProcAddress("glGetProgramBinary");
+            setBinary = (SetBinaryProc)SDL_GL_GetProcAddress("glProgramBinary");
+            binaryHint = (ProgramParameterProc)SDL_GL_GetProcAddress("glProgramParameteri");
+            if (!getBinary || !setBinary || !binaryHint) getBinary = nullptr, setBinary = nullptr, binaryHint = nullptr;
+        }
+        if (!getBinary && GLESHasExtension("GL_OES_get_program_binary")) {
             getBinary = (GetBinaryProc)SDL_GL_GetProcAddress("glGetProgramBinaryOES");
             setBinary = (SetBinaryProc)SDL_GL_GetProcAddress("glProgramBinaryOES");
+        }
+        if (getBinary && setBinary) {
             GLint formats = 0;
             glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
-            cacheSupported = getBinary && setBinary && formats > 0 && formats <= 256 && glGetString(GL_VENDOR) &&
+            cacheSupported = formats > 0 && formats <= 256 && glGetString(GL_VENDOR) &&
                 glGetString(GL_RENDERER) && glGetString(GL_VERSION);
             if (cacheSupported) {
                 supportedFormats.resize(formats);
@@ -93,6 +105,14 @@ bool IsShaderCacheActive()
     return cacheSupported && gles_program_binary_cache;
 #else
     return false;
+#endif
+}
+
+void PrepareGLESProgramBinary(GLuint program)
+{
+#ifdef __ANDROID__
+    if (IsShaderCacheActive() && binaryHint)
+        binaryHint(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
 #endif
 }
 
@@ -157,7 +177,7 @@ void InitShaderBinaryCache()
     // render thread never waits for pending writes when a context is replaced.
     cacheChecked = cacheSupported = false;
 #ifdef __ANDROID__
-    getBinary = nullptr; setBinary = nullptr; supportedFormats.clear();
+    getBinary = nullptr; setBinary = nullptr; binaryHint = nullptr; supportedFormats.clear();
     if (IsShaderCacheActive() && !ShaderCache) {
         FString path = M_GetCachePath(false); path << "/glesshadercache-v2";
         try { ShaderCache.reset(new ShaderBinaryCache(path.GetChars())); }
@@ -518,6 +538,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 		glBindAttribLocation(shaderData->hShader, VATTR_BONESELECTOR, "aBoneSelector");
 
 
+        PrepareGLESProgramBinary(shaderData->hShader);
 		glLinkProgram(shaderData->hShader);
 
 		glGetShaderInfoLog(shaderData->hVertProg, 10000, NULL, buffer);

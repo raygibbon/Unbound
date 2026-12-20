@@ -38,6 +38,7 @@ namespace OpenGLESRenderer
 FString GetGLSLPrecision();
 
 void InvalidateCachedProgramBinary(const FString &, const FString &);
+void PrepareGLESProgramBinary(GLuint);
 bool IsShaderCacheActive();
 bool RestoreGLESProgramBinary(GLuint, const TArray<uint8_t> &, uint32_t);
 void StoreGLESProgramBinary(GLuint, const FString &, const FString &);
@@ -174,6 +175,7 @@ void FShaderProgram::Link(const char *name)
 		const bool riftPerfLinkActive = RiftPerfIsEnabled();
 		const uint64_t riftPerfLinkStart = riftPerfLinkActive ? RiftPerfNowNs() : 0;
 #endif
+        PrepareGLESProgramBinary(mProgram);
 		glLinkProgram(mProgram);
 
 		GLint status = 0;

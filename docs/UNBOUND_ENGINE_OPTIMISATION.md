@@ -5,7 +5,7 @@ Baseline: `3c61ce75b` (merged main), branch `feature/android-engine-optimisation
 | Milestone | Status |
 | --- | --- |
 | P00 Baseline and selection | In progress: baseline host suite passed; base and imported-pack selection fixes and restored-selection reconciliation have host-suite and Android Java compilation coverage; the UI and asynchronous refresh paths still require device testing. Device performance capture pending. |
-| P01 GLES shader cache | In progress: OES binary caching is opt-in, uses a bounded asynchronous worker and access-order eviction, and rechecks capability and binary formats per context. Dedicated host tests cover deferred writes, LRU, reload, corruption and concurrency. GLES core, device validation and cold/warm measurements remain open. |
+| P01 GLES shader cache | In progress: GLES 3 core and GLES 2 OES binary caching is opt-in, uses a bounded asynchronous worker and access-order eviction, and rechecks capability and binary formats per context. Dedicated host tests cover deferred writes, LRU, reload, corruption and concurrency. Driver/device validation and cold/warm measurements remain open. |
 | P02 GLES 3.x | In progress: GLES 3 extension enumeration is context-specific; the genuine GLES 3 renderer and fallback remain unimplemented. |
 | P03 GPU batching | Not implemented. |
 | P04 ARM64 ZScript | Not implemented. |
@@ -26,3 +26,5 @@ The OES extension approach was informed by [sandstranger/UZDoom commit `00efb503
 The shader cache worker reads and writes outside the render thread, batches updates, writes an atomic versioned file and keeps no more than 128 entries or 32 MiB of binary payload. Host warm-cache tests wait for the asynchronous load; actual startup cache-hit rate and GPU behavior have not been measured. The worker survives graphics-context recreation, while extensions and program-binary formats are detected afresh.
 
 Incremental ARM64 debug build and APK verification passed after the async-cache and indexed-extension changes (SHA-256 `83548f7c97ebbb159039b7618ca3ecd9ae3539487c70a6c7b6f3c319a996c56d`). The full host suite passed; focused tests also cover oversized entries and unwritable cache paths. This does not validate dynamic loading, rendered output, driver interaction or performance.
+
+GLES 3 core binary entry points and retrievable hints are now wired alongside the GLES 2 OES fallback. Host regression and capability-wiring tests passed; incremental ARM64 build and APK verification passed (SHA-256 `322ee07a63f3153b15d481e67519e8187feaa0fe487730ac436b915ecab30603`). Driver calls and graphics output remain untested.

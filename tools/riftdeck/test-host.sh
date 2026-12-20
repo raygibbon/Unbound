@@ -18,7 +18,7 @@ cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdec
 "$tmp/overlay"
 c++ -std=c++17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck/overlay tests/riftdeck/test_overlay_cpp.cpp "$tmp/overlay.o" -lm -o "$tmp/overlay-cpp"
 "$tmp/overlay-cpp"
-for test in test_build_guard.py test_cache_maintenance.py test_cmake_configure.py test_engine_stage.py test_pk3_incremental.py test_dependency_stage.py test_cached_output.py test_dependency_fingerprint.py test_dependency_cache.py test_patched_tree_stage.py test_stripped_library.py test_libvpx_dependencies.py test_apk_verifier.py test_metrics_harness.py test_performance_capture.py test_touch_layout_contract.py test_aim_contract.py test_unbound_theme.py; do
+for test in test_build_guard.py test_cache_maintenance.py test_cmake_configure.py test_engine_stage.py test_pk3_incremental.py test_dependency_stage.py test_cached_output.py test_dependency_fingerprint.py test_dependency_cache.py test_patched_tree_stage.py test_stripped_library.py test_libvpx_dependencies.py test_apk_verifier.py test_metrics_harness.py test_performance_capture.py test_touch_layout_contract.py test_gles_program_contract.py test_aim_contract.py test_unbound_theme.py; do
     python3 "tests/riftdeck/$test"
 done
 cc -std=c17 -Wall -Wextra -Werror -pedantic -Isrc/riftdeck tests/riftdeck/test_unbound_aim.c -o "$tmp/aim"
