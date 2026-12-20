@@ -14,9 +14,14 @@ final class AtomicFiles {
         try {
             try (FileOutputStream out = new FileOutputStream(temp)) {
                 byte[] buffer = new byte[65536]; int n;
-                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                while ((n = in.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("File copy cancelled");
+                    out.write(buffer, 0, n);
+                }
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("File copy cancelled");
                 out.getFD().sync();
             }
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("File copy cancelled");
             if (!temp.renameTo(target)) throw new IOException("Cannot replace " + target.getName());
         } finally {
             if (temp.exists()) temp.delete();

@@ -30,6 +30,10 @@ public final class WadInfoTest {
         try { WadInfo.read(f); throw new AssertionError("accepted " + f); } catch (IOException expected) { }
     }
     public static void main(String[] args) throws Exception {
+        Thread.currentThread().interrupt();
+        try { ManagedGames.hash(new ByteArrayInputStream(new byte[]{1, 2, 3})); throw new AssertionError("verification interruption ignored"); }
+        catch (InterruptedIOException expected) { }
+        finally { Thread.interrupted(); }
         File dir = Files.createTempDirectory("riftdeck-wad-test").toFile(), root = new File(dir, "library");
         File doom = wad(dir,"DOOM.WAD","IWAD",new String[]{"E1M1","E2M1","E3M1","E4M2"},false);
         File doom2 = wad(dir,"DOOM2.WAD","IWAD",new String[]{"MAP01"},false);

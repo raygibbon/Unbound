@@ -41,7 +41,11 @@ final class ManagedGames {
     }
     static String hash(InputStream in) throws IOException {
         MessageDigest hash = digest(); byte[] buf = new byte[65536]; int n;
-        while ((n = in.read(buf)) != -1) hash.update(buf, 0, n);
+        while ((n = in.read(buf)) != -1) {
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Content verification cancelled");
+            hash.update(buf, 0, n);
+        }
+        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Content verification cancelled");
         return hex(hash.digest());
     }
     static boolean supportedName(String name) {

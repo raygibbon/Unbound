@@ -46,6 +46,7 @@ final class PrivateContent {
                 byte[] buffer = new byte[1024 * 1024];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Content copy cancelled");
                     if (count == 0) continue;
                     checkSpace(root, count);
                     output.write(buffer, 0, count);
@@ -55,6 +56,7 @@ final class PrivateContent {
                 }
                 output.getFD().sync();
             }
+            if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Content copy cancelled");
             if (bytes != size) throw new IOException("Source size changed for " + name);
             if (!expectedHash.equals(hex(digest.digest()))) throw new IOException("Source content fingerprint changed for " + name);
             if (!temporary.renameTo(target)) throw new IOException("Cannot finalize private copy of " + name);
@@ -132,10 +134,12 @@ final class PrivateContent {
         try (InputStream input = new FileInputStream(file)) {
             byte[] buffer = new byte[1024 * 1024]; int count;
             while ((count = input.read(buffer)) != -1) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Content verification cancelled");
                 digest.update(buffer, 0, count); bytes += count;
                 if (progress != null) progress.update(name, bytes, file.length(), true);
             }
         }
+        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Content verification cancelled");
         return hex(digest.digest());
     }
     private static MessageDigest digest() throws IOException {
