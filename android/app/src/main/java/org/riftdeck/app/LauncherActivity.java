@@ -628,55 +628,37 @@ public final class LauncherActivity extends Activity {
         if (busy) return;
         busy = true; showGames("Checking local storage…");
         background.execute(() -> {
-            String error = null; ArrayList<LocalResourceStorage.Item> found = null;
-            long total = 0, usable = 0;
-            try {
-                found = LocalResourceStorage.list(new File(getFilesDir(), "launch-content"));
-                total = getFilesDir().getTotalSpace(); usable = getFilesDir().getUsableSpace();
-            } catch (RuntimeException e) { error = message(e); }
-            ArrayList<LocalResourceStorage.Item> items = found; String failure = error;
-            long totalBytes = total, usableBytes = usable;
+            String error = null; LibraryRepository.StorageReport report = null;
+            try { report = libraryRepository.storageReport(); }
+            catch (RuntimeException e) { error = message(e); }
+            LibraryRepository.StorageReport result = report; String failure = error;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 busy = false;
                 if (failure != null) { showGames("Cannot inspect local storage: " + failure); return; }
-                showGames("Local storage ready."); showStorageManagement(items, totalBytes, usableBytes);
+                showGames("Local storage ready."); showStorageManagement(result);
             });
         });
     }
-    private void showStorageManagement(ArrayList<LocalResourceStorage.Item> items, long totalBytes, long usableBytes) {
-        java.util.HashSet<String> referenced = new java.util.HashSet<>();
-        HashMap<String, ArrayList<String>> resourceLabels = new HashMap<>();
-        for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS})
-            for (ContentCatalog.Entry entry : libraryRepository.entriesIfReady(category)) {
-                if (entry.fingerprint == null) continue;
-                referenced.add(entry.fingerprint);
-                ArrayList<String> labels = resourceLabels.get(entry.fingerprint);
-                if (labels == null) { labels = new ArrayList<>(); resourceLabels.put(entry.fingerprint, labels); }
-                labels.add((ContentCatalog.GAMES.equals(category) ? "Game: " : "Mod: ") + entry.name);
-            }
-        for (ManagedGames.Game game : libraryRepository.localGamesIfReady()) if (game.fingerprint != null) referenced.add(game.fingerprint);
-        for (ManagedGames.Game mod : libraryRepository.localModsIfReady()) if (mod.fingerprint != null) referenced.add(mod.fingerprint);
-        long used = 0; for (LocalResourceStorage.Item item : items) used += item.bytes;
+    private void showStorageManagement(LibraryRepository.StorageReport report) {
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(8), dp(16), dp(8));
-        panel.addView(label("Internal storage: " + android.text.format.Formatter.formatFileSize(this, totalBytes) +
-            " total · " + android.text.format.Formatter.formatFileSize(this, usableBytes) + " available\n" +
-            "Local resources: " + android.text.format.Formatter.formatFileSize(this, used), 14));
+        panel.addView(label("Internal storage: " + android.text.format.Formatter.formatFileSize(this, report.totalBytes) +
+            " total · " + android.text.format.Formatter.formatFileSize(this, report.usableBytes) + " available\n" +
+            "Local resources: " + android.text.format.Formatter.formatFileSize(this, report.usedBytes), 14));
         panel.addView(label("Removing a local copy keeps its original library entry, source, profiles and saves.", 12));
         ArrayList<String> unused = new ArrayList<>(), all = new ArrayList<>();
         AlertDialog[] storageDialog = new AlertDialog[1];
-        for (LocalResourceStorage.Item item : items) {
-            all.add(item.hash); if (!referenced.contains(item.hash)) unused.add(item.hash);
+        for (LibraryRepository.StorageItem item : report.items) {
+            all.add(item.hash); if (!item.referenced) unused.add(item.hash);
             Button entry = new Button(this);
-            ArrayList<String> labels = resourceLabels.get(item.hash);
-            String displayName = labels == null ? item.names : android.text.TextUtils.join(", ", labels);
+            String displayName = item.name;
             entry.setText(displayName + " · " + android.text.format.Formatter.formatFileSize(this, item.bytes) +
-                (referenced.contains(item.hash) ? "" : " · unused") + " · Remove");
+                (item.referenced ? "" : " · unused") + " · Remove");
             entry.setOnClickListener(v -> { storageDialog[0].dismiss(); confirmLocalRemoval("Remove local copy of " + displayName + "?", java.util.Collections.singletonList(item.hash)); });
             addButton(panel, entry);
         }
-        if (items.isEmpty()) panel.addView(label("No local resource copies.", 14));
+        if (report.items.isEmpty()) panel.addView(label("No local resource copies.", 14));
         Button removeUnused = new Button(this); removeUnused.setText("Remove unused local copies");
         removeUnused.setEnabled(!unused.isEmpty()); removeUnused.setOnClickListener(v -> { storageDialog[0].dismiss(); confirmLocalRemoval("Remove " + unused.size() + " unused local resource copies?", unused); }); addButton(panel, removeUnused);
         Button removeAll = new Button(this); removeAll.setText("Clear all local resource copies");

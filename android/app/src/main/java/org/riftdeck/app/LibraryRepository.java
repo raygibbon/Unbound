@@ -9,6 +9,16 @@ import java.util.Set;
 
 /** Combines existing managed files and catalogue references without changing their identities. */
 final class LibraryRepository {
+    static final class StorageItem {
+        final String hash, name; final long bytes; final boolean referenced;
+        StorageItem(String hash, String name, long bytes, boolean referenced) {
+            this.hash = hash; this.name = name; this.bytes = bytes; this.referenced = referenced;
+        }
+    }
+    static final class StorageReport {
+        final ArrayList<StorageItem> items = new ArrayList<>();
+        long totalBytes, usableBytes, usedBytes;
+    }
     static final class ScanReport {
         int added, updated, relocated, duplicates, missing, inaccessible, availableIndividuals;
         boolean cancelled;
@@ -58,6 +68,29 @@ final class LibraryRepository {
         this.managedCache = new SnapshotCache<>(this::loadManagedFiles);
         this.cache = new SnapshotCache<>(this::loadInventory);
         this.packCache = new SnapshotCache<>(this::loadPacks);
+    }
+    StorageReport storageReport() {
+        Inventory loaded = cache.get(); StorageReport report = new StorageReport();
+        HashSet<String> referenced = new HashSet<>();
+        HashMap<String, ArrayList<String>> labels = new HashMap<>();
+        for (ContentCatalog.Entry entry : loaded.entries) {
+            if (entry.fingerprint == null || (!ContentCatalog.GAMES.equals(entry.category) && !ContentCatalog.MODS.equals(entry.category))) continue;
+            referenced.add(entry.fingerprint);
+            ArrayList<String> names = labels.get(entry.fingerprint);
+            if (names == null) { names = new ArrayList<>(); labels.put(entry.fingerprint, names); }
+            names.add((ContentCatalog.GAMES.equals(entry.category) ? "Game: " : "Mod: ") + entry.name);
+        }
+        for (ManagedGames.Game game : loaded.games) if (game.fingerprint != null) referenced.add(game.fingerprint);
+        for (ManagedGames.Game mod : loaded.mods) if (mod.fingerprint != null) referenced.add(mod.fingerprint);
+        for (LocalResourceStorage.Item item : LocalResourceStorage.list(launchContent)) {
+            ArrayList<String> names = labels.get(item.hash);
+            String name = names == null ? item.names : android.text.TextUtils.join(", ", names);
+            report.items.add(new StorageItem(item.hash, name, item.bytes, referenced.contains(item.hash)));
+            report.usedBytes += item.bytes;
+        }
+        File root = launchContent.getParentFile();
+        if (root != null) { report.totalBytes = root.getTotalSpace(); report.usableBytes = root.getUsableSpace(); }
+        return report;
     }
     ScanReport scanFolders(java.util.List<Uri> folders, android.os.CancellationSignal cancellation, ContentCatalog.Progress progress) {
         ScanReport report = new ScanReport();

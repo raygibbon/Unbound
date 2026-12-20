@@ -100,6 +100,34 @@ public final class ContentCatalogReconnectTest {
             delete(new File(databaseFile.getPath() + "-wal")); delete(new File(databaseFile.getPath() + "-shm"));
         }
     }
+    @Test public void storageReportDistinguishesReferencedAndUnusedCopies() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "catalog-storage-" + UUID.randomUUID() + ".db";
+        File databaseFile = context.getDatabasePath(name);
+        File root = new File(context.getCacheDir(), "catalog-storage-" + UUID.randomUUID());
+        String identity = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
+        File games = new File(root, "games"), gameDir = new File(games, identity), wad = new File(gameDir, "test.wad");
+        File launch = new File(root, "launch"), content = new File(launch, "content"), copyDir = new File(content, identity), copy = new File(copyDir, "test.wad");
+        assertTrue(gameDir.mkdirs()); assertTrue(copyDir.mkdirs());
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(new FileOutputStream(wad))) {
+            out.writeBytes("IWAD"); out.writeInt(0); out.writeInt(Integer.reverseBytes(12));
+        }
+        try (FileOutputStream out = new FileOutputStream(copy)) { out.write(new byte[]{1, 2, 3}); }
+        ContentCatalog catalog = new ContentCatalog(context, name);
+        try {
+            LibraryRepository repo = new LibraryRepository(catalog, games, new File(root, "mods"), launch);
+            LibraryRepository.StorageReport report = repo.storageReport();
+            assertEquals(1, report.items.size()); assertEquals(identity, report.items.get(0).hash);
+            assertTrue(report.items.get(0).referenced); assertEquals(3, report.usedBytes);
+            delete(wad); repo.invalidate(); report = repo.storageReport();
+            assertFalse(report.items.get(0).referenced);
+        } finally {
+            catalog.close(); delete(copy); delete(copyDir); delete(content); delete(launch);
+            delete(wad); delete(gameDir); delete(games); delete(root);
+            delete(databaseFile); delete(new File(databaseFile.getPath() + "-journal"));
+            delete(new File(databaseFile.getPath() + "-wal")); delete(new File(databaseFile.getPath() + "-shm"));
+        }
+    }
     @Test public void classificationPersistsAndDoesNotReplaceCanonicalIdentity() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name = "catalog-classification-" + UUID.randomUUID() + ".db";
