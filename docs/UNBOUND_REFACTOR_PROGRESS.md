@@ -10,7 +10,7 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 
 ## Milestones and tasks
 
-- **U01 — in progress:** inspect all branches and code, inventory duplicate/dead code, configuration and content systems, naming, tracked generated files, UI, performance and tests; establish clean reproducible host and Android baselines. Branch created and baseline reproduced; production persistence, UI, launch and upstream-change inventory is in `docs/UNBOUND_2_AUDIT.md`. Detailed review of the remaining engine modifications and verification of potentially obsolete paths remain before U01 is complete.
+- **U01 — in progress:** inspect all branches and code, inventory duplicate/dead code, configuration and content systems, naming, tracked generated files, UI, performance and tests; establish clean reproducible host and Android baselines. Branch created and baseline reproduced; production persistence, UI, launch and upstream-change inventory is in `docs/UNBOUND_2_AUDIT.md`. Changed engine files and staged patches are classified by responsibility in the audit. An isolated clean build of commit `95e77ec96` is running; final baseline result and obsolete-path/asset review remain before U01 is complete.
 - **U02 — in progress:** remove verified generated files and ignore them (six Python bytecode files removed from index); investigate and consolidate obsolete code, branding and documentation; write accurate README (initial replacement written; upstream README preserved); preserve license, application identity and data.
 - **U03 — not started:** define lifecycle, UI, library, packs, configuration, storage, input, engine and diagnostics boundaries; isolate upstream changes; split oversized components and consolidate execution paths.
 - **U04 — not started:** consolidate catalogue and pack management; discovery, search/tags, artwork, favourites, recent games, dependency resolution, deterministic ordering, safe import/removal, duplicates, isolation and migration.
@@ -43,4 +43,4 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 
 ## Exact next action
 
-Finish the U01 audit by reviewing each changed upstream engine file and tracing candidate obsolete paths and assets against builds, runtime and tests. Record evidence and baseline limitations in `docs/UNBOUND_2_AUDIT.md`; then proceed to U02 cleanup and U03 consolidation in order. Continue U02–U11 and record tests and commits as work proceeds.
+Check `build/unbound-clean-baseline.log` and the isolated build process; verify the resulting APK against its staged engine. Finish tracing candidate obsolete paths and assets against builds, runtime and tests, record baseline results, then proceed to U02 cleanup and U03 consolidation in order. Continue U02–U11 and record tests and commits as work proceeds.

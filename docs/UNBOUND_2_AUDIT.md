@@ -38,3 +38,16 @@ The launcher repeatedly enumerates private directories, consults SQLite for clas
 ## Removal policy
 
 The bytecode cache is verified generated and was removed. No other production path has yet been proven dead across launch, recovery, tests and installed-data use. In particular, provider-backed native opens, local imports, controller profiles and prior pack records must not be removed solely because another path overlaps. Audit findings inform U02 and U03; implementation must prove replacement behavior and migration before retiring these paths.
+
+## Engine change inventory
+
+Compared with `255e14149`, the Android implementation's changed upstream files fall into the following review groups:
+
+- `src/CMakeLists.txt` includes the touch/overlay sources and Android logging; SDL `hardware.cpp`, `i_input.cpp` and `i_joystick.cpp` configure synthetic touch suppression and route touch/controller ownership, focus loss and axes. `g_game.cpp` integrates touch run state. Some hooks are shared with desktop SDL builds, so isolation must preserve non-Android behavior.
+- `files.cpp` adds provider-backed file opens and storage timing; `files_decompress.cpp` adds decompression timing. `DocumentSession` is used by `StorageABBenchmarkTest` and `PerfTelemetryValidationTest`, so this is a live measurement path even though ordinary launches favor private copies.
+- `sdlglvideo.cpp`, the eight changed GLES files, texture helpers, `g_level.cpp`, `dthinker.cpp`, `hw_bsp.cpp`, and much of `d_main.cpp` capture performance events, timings and renderer behavior. `d_main.cpp` also draws the touch overlay. The wide instrumentation surface is an isolation candidate, not evidence that performance measurement can be discarded.
+- `oalsound.cpp` adds decoder failure logging and closes a decoder on a zero-sample return; `s_sound.cpp` adds sound failure diagnostics. The decoder close is a resource cleanup fix and must survive any reduction of engine diffs.
+- `doommenu.cpp` and `wadsrc/static/menudef.txt` implement protected quick settings, graphics and touch menu actions. Their in-game access path and persistence must be maintained until the requested overlay replaces it.
+- `patches/android` is applied to staged sources at build time and covers Android audio dependencies, SDL shared entry, resource paths, fatal result reporting, GLES context and incremental build dependencies; `patches/sdl2` adjusts Android USB permission receiver handling. Both staged patches and tracked source changes must be included in an upstream-diff review.
+
+The current engine audit distinguishes these responsibilities and identifies candidates for isolation; individual changes have not been certified safe for removal. Historical tests and user content take precedence over assumptions based on filenames.
