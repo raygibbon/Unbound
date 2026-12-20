@@ -4,8 +4,8 @@ Baseline: `3c61ce75b` (merged main), branch `feature/android-engine-optimisation
 
 | Milestone | Status |
 | --- | --- |
-| P00 Baseline and selection | In progress: baseline host suite passed; base and imported-pack selection fixes pass host tests and Android Java compilation. Device performance capture pending. |
-| P01 GLES shader cache | Implemented for Android GLES 2 with OES program binaries; host suite and incremental ARM64 integration build passed; APK verification passed (SHA-256 `665e3800dd479befc4a8569e5cd4e9c3ca2022b4d626072dd6fe03fe6db89909`). Driver/device validation and cold/warm measurements pending. |
+| P00 Baseline and selection | In progress: baseline host suite passed; base and imported-pack selection fixes and restored-selection reconciliation have host-suite and Android Java compilation coverage; the UI and asynchronous refresh paths still require device testing. Device performance capture pending. |
+| P01 GLES shader cache | Implemented for Android GLES 2 with OES program binaries; host suite and incremental ARM64 integration build passed; APK verification passed (SHA-256 `c77cfe1496f19e7b300db94afb728bf94d7263e8dc26198d7291d6fc3da5b59f`). Driver/device validation and cold/warm measurements pending. |
 | P02 GLES 3.x | Not implemented. |
 | P03 GPU batching | Not implemented. |
 | P04 ARM64 ZScript | Not implemented. |
@@ -21,4 +21,4 @@ Existing measurement tool: `tools/riftdeck/capture-android-performance.py`. The 
 
 ## Shader cache provenance and limits
 
-The OES extension approach was informed by [sandstranger/UZDoom commit `00efb503a6df113d1dcd8b761b7a2ed50576bdc7`](https://github.com/sandstranger/UZDoom/commit/00efb503a6df113d1dcd8b761b7a2ed50576bdc7), GPL-3.0-or-later in the existing renderer files. That commit depends on its newer GLES 3 renderer and was not cherry-picked; this is an adaptation to the existing 5.0.3 GLES 2 renderer. The cache uses the existing driver/source identity, caps storage at 128 programs and 32 MiB, rejects oversized binaries, and falls back to compilation. `gles_program_binary_cache` is the diagnostic switch. GLES 3 core support, error-path device tests, desktop validation and measured cold/warm comparisons remain open.
+The OES extension approach was informed by [sandstranger/UZDoom commit `00efb503a6df113d1dcd8b761b7a2ed50576bdc7`](https://github.com/sandstranger/UZDoom/commit/00efb503a6df113d1dcd8b761b7a2ed50576bdc7), GPL-3.0-or-later in the existing renderer files. That commit depends on its newer GLES 3 renderer and was not cherry-picked; this is an adaptation to the existing 5.0.3 GLES 2 renderer. The cache uses the existing driver/source identity, caps storage at 128 programs and 32 MiB, rejects oversized binaries, and falls back to compilation. `gles_program_binary_cache` is an opt-in diagnostic switch, disabled by default until binary restore and visual output are validated on devices. GLES 3 core support, error-path device tests, desktop validation and measured cold/warm comparisons remain open.

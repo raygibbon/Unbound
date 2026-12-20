@@ -72,7 +72,8 @@ using GetBinaryProc = void (APIENTRY *)(GLuint, GLsizei, GLsizei *, GLenum *, vo
 using SetBinaryProc = void (APIENTRY *)(GLuint, GLenum, const void *, GLint);
 static GetBinaryProc getBinary = nullptr;
 static SetBinaryProc setBinary = nullptr;
-CVAR(Bool, gles_program_binary_cache, true, CVAR_ARCHIVE)
+// Opt in until binary restore and visual output have been validated on devices.
+CVAR(Bool, gles_program_binary_cache, false, CVAR_ARCHIVE)
 #endif
 
 bool IsShaderCacheActive()
