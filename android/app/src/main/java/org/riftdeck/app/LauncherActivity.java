@@ -590,7 +590,7 @@ public final class LauncherActivity extends Activity {
             String result = report.cancelled ? "Registration cancelled; completed references were retained." :
                 "Registered and fingerprinted " + report.registered + " file(s)." +
                     (report.errors.isEmpty() ? "" : "\n" + android.text.TextUtils.join("\n", report.errors));
-            runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(result); } });
+            runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refreshCatalogue(result); } });
         });
     }
     private ArrayList<ManagedGames.Game> visibleGames() {
@@ -1909,7 +1909,7 @@ public final class LauncherActivity extends Activity {
                     libraryRepository.registerDocument(uri, category, expectedId, scanCancel);
                 } catch (Exception e) { error = message(e); }
                 String problem = error;
-                runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(problem == null ?
+                runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refreshCatalogue(problem == null ?
                     "Missing content reference repaired." : "Cannot repair reference: " + problem); showSection(5); } });
             });
             return;
