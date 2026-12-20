@@ -82,8 +82,12 @@ OpenGLFrameBuffer::OpenGLFrameBuffer(void *hMonitor, bool fullscreen) :
 	GLRenderer = nullptr;
 }
 
+void InitShaderBinaryCache();
+void ShutdownShaderBinaryCache();
+
 OpenGLFrameBuffer::~OpenGLFrameBuffer()
 {
+	ShutdownShaderBinaryCache();
 	PPResource::ResetAll();
 
 	if (mVertexData != nullptr) delete mVertexData;
@@ -114,6 +118,7 @@ void OpenGLFrameBuffer::InitializeState()
 	mPipelineType = 1;
 
 	InitGLES();
+	InitShaderBinaryCache();
 
 	// Move some state to the framebuffer object for easier access.
 	hwcaps = gles.flags;

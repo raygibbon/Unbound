@@ -35,6 +35,8 @@
 #include "gles_renderer.h"
 #include <map>
 #include <memory>
+#include <algorithm>
+#include "shader_binary_cache.h"
 
 namespace OpenGLESRenderer
 {
@@ -54,15 +56,8 @@ FString GetGLSLPrecision()
 	return str;
 }
 
-struct ProgramBinary
-{
-	uint32_t format;
-	TArray<uint8_t> data;
-};
-
-static const char *ShaderMagic = "ZDSC";
-
-static std::map<FString, std::unique_ptr<ProgramBinary>> ShaderCache; // Not a TMap because it doesn't support unique_ptr move semantics
+static std::unique_ptr<ShaderBinaryCache> ShaderCache;
+static bool cacheChecked = false, cacheSupported = false;
 
 void SaveCachedProgramBinary(const FString &, const FString &, const TArray<uint8_t> &, uint32_t);
 
@@ -72,6 +67,7 @@ using GetBinaryProc = void (APIENTRY *)(GLuint, GLsizei, GLsizei *, GLenum *, vo
 using SetBinaryProc = void (APIENTRY *)(GLuint, GLenum, const void *, GLint);
 static GetBinaryProc getBinary = nullptr;
 static SetBinaryProc setBinary = nullptr;
+static std::vector<GLint> supportedFormats;
 // Opt in until binary restore and visual output have been validated on devices.
 CVAR(Bool, gles_program_binary_cache, false, CVAR_ARCHIVE)
 #endif
@@ -79,9 +75,8 @@ CVAR(Bool, gles_program_binary_cache, false, CVAR_ARCHIVE)
 bool IsShaderCacheActive()
 {
 #ifdef __ANDROID__
-    static bool checked = false, supported = false;
-    if (!checked) {
-        checked = true;
+    if (!cacheChecked) {
+        cacheChecked = true;
         const char *extensions = (const char *)glGetString(GL_EXTENSIONS);
         const char *token = "GL_OES_get_program_binary";
         const char *found = extensions ? strstr(extensions, token) : nullptr;
@@ -92,11 +87,15 @@ bool IsShaderCacheActive()
             setBinary = (SetBinaryProc)SDL_GL_GetProcAddress("glProgramBinaryOES");
             GLint formats = 0;
             glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
-            supported = getBinary && setBinary && formats > 0 && glGetString(GL_VENDOR) &&
+            cacheSupported = getBinary && setBinary && formats > 0 && formats <= 256 && glGetString(GL_VENDOR) &&
                 glGetString(GL_RENDERER) && glGetString(GL_VERSION);
+            if (cacheSupported) {
+                supportedFormats.resize(formats);
+                glGetIntegerv(GL_PROGRAM_BINARY_FORMATS, supportedFormats.data());
+            }
         }
     }
-    return supported && gles_program_binary_cache;
+    return cacheSupported && gles_program_binary_cache;
 #else
     return false;
 #endif
@@ -105,7 +104,8 @@ bool IsShaderCacheActive()
 bool RestoreGLESProgramBinary(GLuint program, const TArray<uint8_t> &binary, uint32_t format)
 {
 #ifdef __ANDROID__
-    if (IsShaderCacheActive() && binary.Size()) {
+    if (IsShaderCacheActive() && binary.Size() &&
+        std::find(supportedFormats.begin(), supportedFormats.end(), static_cast<GLint>(format)) != supportedFormats.end()) {
         setBinary(program, format, binary.Data(), binary.Size());
         GLint linked = 0; glGetProgramiv(program, GL_LINK_STATUS, &linked);
         return linked == GL_TRUE;
@@ -156,121 +156,53 @@ static FString CalcProgramBinaryChecksum(const FString &vertex, const FString &f
 	return hexdigest;
 }
 
-static FString CreateProgramCacheName(bool create)
+void InitShaderBinaryCache()
 {
-	FString path = M_GetCachePath(create);
-	if (create) CreatePath(path.GetChars());
-	path << "/glesshadercache";
-	return path;
-}
-
-static void LoadShaders()
-{
-	static bool loaded = false;
-	if (loaded)
-		return;
-	loaded = true;
-
-	try
-	{
-		FString path = CreateProgramCacheName(false);
-		FileReader fr;
-		if (!fr.OpenFile(path.GetChars()))
-			I_Error("Could not open shader file");
-
-		char magic[4];
-		if (fr.Read(magic, 4) != 4 || memcmp(magic, ShaderMagic, 4) != 0)
-			I_Error("Not a shader cache file");
-
-		uint32_t count = fr.ReadUInt32();
-        uint32_t total = 0;
-		if (count > 128)
-			I_Error("Too many shaders cached");
-
-		for (uint32_t i = 0; i < count; i++)
-		{
-			char hexdigest[33];
-			if (fr.Read(hexdigest, 32) != 32)
-				I_Error("Read error");
-			hexdigest[32] = 0;
-
-			std::unique_ptr<ProgramBinary> binary(new ProgramBinary());
-			binary->format = fr.ReadUInt32();
-			uint32_t size = fr.ReadUInt32();
-			if (size == 0 || size > 1024 * 1024 || (total += size) > 32 * 1024 * 1024)
-				I_Error("Shader too big, probably file corruption");
-
-			binary->data.Resize(size);
-			if (fr.Read(binary->data.Data(), binary->data.Size()) != binary->data.Size())
-				I_Error("Read error");
-
-			ShaderCache[hexdigest] = std::move(binary);
-		}
-	}
-	catch (...)
-	{
-		ShaderCache.clear();
-	}
-}
-
-static void SaveShaders()
-{
-    FString path = CreateProgramCacheName(true);
-    FString temporary = path; temporary << ".tmp";
-    std::unique_ptr<FileWriter> fw(FileWriter::Open(temporary.GetChars()));
-    if (!fw) return;
-    uint32_t count = (uint32_t)ShaderCache.size();
-    bool ok = fw->Write(ShaderMagic, 4) == 4 && fw->Write(&count, sizeof(count)) == sizeof(count);
-    for (const auto &it : ShaderCache)
-    {
-        uint32_t size = it.second->data.Size();
-        ok = ok && fw->Write(it.first.GetChars(), 32) == 32 &&
-            fw->Write(&it.second->format, sizeof(uint32_t)) == sizeof(uint32_t) &&
-            fw->Write(&size, sizeof(size)) == sizeof(size) &&
-            fw->Write(it.second->data.Data(), size) == size;
-        if (!ok) break;
+    // The disk worker is context-independent and survives recreation, so the
+    // render thread never waits for pending writes when a context is replaced.
+    cacheChecked = cacheSupported = false;
+#ifdef __ANDROID__
+    getBinary = nullptr; setBinary = nullptr; supportedFormats.clear();
+    if (IsShaderCacheActive() && !ShaderCache) {
+        FString path = M_GetCachePath(false); path << "/glesshadercache-v2";
+        try { ShaderCache.reset(new ShaderBinaryCache(path.GetChars())); }
+        catch (...) { cacheSupported = false; }
     }
-    fw.reset();
-    if (!ok || rename(temporary.GetChars(), path.GetChars()) != 0)
-        remove(temporary.GetChars());
+#endif
 }
+
+void ShutdownShaderBinaryCache() { cacheChecked = cacheSupported = false; }
 
 TArray<uint8_t> LoadCachedProgramBinary(const FString &vertex, const FString &fragment, uint32_t &binaryFormat)
 {
-	LoadShaders();
+    binaryFormat = 0;
+#ifdef __ANDROID__
+    // A user may enable the diagnostic switch after this context was created.
+    if (!ShaderCache && IsShaderCacheActive()) {
+        FString path = M_GetCachePath(false); path << "/glesshadercache-v2";
+        try { ShaderCache.reset(new ShaderBinaryCache(path.GetChars())); }
+        catch (...) { cacheSupported = false; }
+    }
+#endif
+    if (!ShaderCache) return {};
+    auto value = ShaderCache->get(CalcProgramBinaryChecksum(vertex, fragment).GetChars());
+    if (!value) return {};
+    binaryFormat = value->format;
+    TArray<uint8_t> result; result.Resize(value->data.size());
+    memcpy(result.Data(), value->data.data(), value->data.size());
+    return result;
+}
 
-	auto it = ShaderCache.find(CalcProgramBinaryChecksum(vertex, fragment));
-	if (it != ShaderCache.end())
-	{
-		binaryFormat = it->second->format;
-		return it->second->data;
-	}
-	else
-	{
-		binaryFormat = 0;
-		return {};
-	}
+void InvalidateCachedProgramBinary(const FString &vertex, const FString &fragment)
+{
+    if (ShaderCache) ShaderCache->erase(CalcProgramBinaryChecksum(vertex, fragment).GetChars());
 }
 
 void SaveCachedProgramBinary(const FString &vertex, const FString &fragment, const TArray<uint8_t> &binary, uint32_t binaryFormat)
 {
-	if (!binary.Size() || binary.Size() > 1024 * 1024) return;
-    auto key = CalcProgramBinaryChecksum(vertex, fragment);
-    size_t total = binary.Size();
-    for (const auto &item : ShaderCache) if (item.first != key) total += item.second->data.Size();
-    while ((ShaderCache.size() >= 128 && ShaderCache.find(key) == ShaderCache.end()) || total > 32 * 1024 * 1024) {
-        auto victim = ShaderCache.begin();
-        if (victim != ShaderCache.end() && victim->first == key) ++victim;
-        if (victim == ShaderCache.end()) return;
-        total -= victim->second->data.Size();
-        ShaderCache.erase(victim);
-    }
-	auto &entry = ShaderCache[key];
-	entry.reset(new ProgramBinary());
-	entry->format = binaryFormat;
-	entry->data = binary;
-
-	SaveShaders();
+    if (!ShaderCache || !binary.Size()) return;
+    ShaderCache->put(CalcProgramBinaryChecksum(vertex, fragment).GetChars(), binaryFormat,
+        std::vector<uint8_t>(binary.Data(), binary.Data() + binary.Size()));
 }
 
 bool FShader::Configure(const char* name, const char* vert_prog_lump, const char* fragprog, const char* fragprog2, const char* light_fragprog, const char* defines)
@@ -558,6 +490,7 @@ bool FShader::Load(const char * name, const char * vert_prog_lump_, const char *
 		binary = LoadCachedProgramBinary(vp_comb, fp_comb, binaryFormat);
 
 	bool linked = RestoreGLESProgramBinary(shaderData->hShader, binary, binaryFormat);
+    if (binary.Size() && !linked) InvalidateCachedProgramBinary(vp_comb, fp_comb);
 
 	if (!linked)
 	{

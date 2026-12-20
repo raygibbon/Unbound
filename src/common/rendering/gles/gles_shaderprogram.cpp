@@ -37,6 +37,7 @@ namespace OpenGLESRenderer
 
 FString GetGLSLPrecision();
 
+void InvalidateCachedProgramBinary(const FString &, const FString &);
 bool IsShaderCacheActive();
 bool RestoreGLESProgramBinary(GLuint, const TArray<uint8_t> &, uint32_t);
 void StoreGLESProgramBinary(GLuint, const FString &, const FString &);
@@ -158,7 +159,10 @@ void FShaderProgram::Link(const char *name)
     if (binary.Size()) {
         mProgram = glCreateProgram();
         loadedFromBinary = RestoreGLESProgramBinary(mProgram, binary, binaryFormat);
-        if (!loadedFromBinary) { glDeleteProgram(mProgram); mProgram = 0; }
+        if (!loadedFromBinary) {
+            InvalidateCachedProgramBinary(mShaderSources[Vertex], mShaderSources[Fragment]);
+            glDeleteProgram(mProgram); mProgram = 0;
+        }
     }
 
 	if (!loadedFromBinary)

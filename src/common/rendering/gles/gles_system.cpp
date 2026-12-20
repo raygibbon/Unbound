@@ -99,6 +99,8 @@ static TArray<FString>  m_Extensions;
 
 static void CollectExtensions()
 {
+	// Extension capabilities belong to the current context.
+	m_Extensions.Clear();
 	const char* supported = (char*)glGetString(GL_EXTENSIONS);
 
 	if (nullptr != supported)
