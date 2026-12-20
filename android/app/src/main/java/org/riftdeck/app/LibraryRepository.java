@@ -25,12 +25,14 @@ final class LibraryRepository {
         final HashMap<String, String> classifications;
         final HashSet<String> excluded;
         final HashMap<String, Integer> locations;
+        final HashMap<String, ContentCatalog.UserMetadata> metadata;
         Inventory(ArrayList<ManagedGames.Game> games, ArrayList<ManagedGames.Game> mods,
                   ArrayList<ManagedGames.Game> documents, ArrayList<ContentCatalog.Entry> entries,
                   ArrayList<Uri> folders, HashMap<String, String> classifications,
-                  HashSet<String> excluded, HashMap<String, Integer> locations) {
+                  HashSet<String> excluded, HashMap<String, Integer> locations,
+                  HashMap<String, ContentCatalog.UserMetadata> metadata) {
             this.games = games; this.mods = mods; this.documents = documents; this.entries = entries;
-            this.folders = folders; this.classifications = classifications; this.excluded = excluded; this.locations = locations;
+            this.folders = folders; this.classifications = classifications; this.excluded = excluded; this.locations = locations; this.metadata = metadata;
         }
     }
     LibraryRepository(ContentCatalog catalog, File games, File mods, File launchContent) {
@@ -66,7 +68,7 @@ final class LibraryRepository {
             classifications.put(game.hash, catalog.classification(game.hash, null));
             for (String category : categories) if (catalog.isExcluded(category, game.hash)) excluded.add(category + ":" + game.hash);
         }
-        return new Inventory(localGames, localMods, documents, entries, catalog.folders(), classifications, excluded, locations);
+        return new Inventory(localGames, localMods, documents, entries, catalog.folders(), classifications, excluded, locations, catalog.userMetadata());
     }
     ArrayList<ContentCatalog.Entry> entriesIfReady(String category) {
         ArrayList<ContentCatalog.Entry> result = new ArrayList<>(); Inventory loaded = cache.peek();
@@ -90,6 +92,12 @@ final class LibraryRepository {
         return result;
     }
     ArrayList<ManagedGames.Game> modInventory() { return inventory(true); }
+    boolean favourite(String id) { Inventory loaded = cache.peek(); ContentCatalog.UserMetadata data = loaded == null ? null : loaded.metadata.get(id); return data != null && data.favourite; }
+    long lastPlayed(String id) { Inventory loaded = cache.peek(); ContentCatalog.UserMetadata data = loaded == null ? null : loaded.metadata.get(id); return data == null ? 0 : data.lastPlayed; }
+    ArrayList<String> tags(String id) { Inventory loaded = cache.peek(); ContentCatalog.UserMetadata data = loaded == null ? null : loaded.metadata.get(id); return data == null ? new ArrayList<>() : new ArrayList<>(data.tags); }
+    void setFavourite(String id, boolean favourite) { catalog.setFavourite(id, favourite); }
+    void setTags(String id, java.util.List<String> tags) { catalog.setTags(id, tags); }
+    void recordPlayed(String id, long timestamp) { catalog.recordPlayed(id, timestamp); }
     String classification(String id, String fallback) {
         Inventory loaded = cache.peek();
         if (loaded != null && loaded.classifications.containsKey(id)) {

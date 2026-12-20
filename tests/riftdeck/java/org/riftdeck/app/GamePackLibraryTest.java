@@ -14,7 +14,9 @@ public final class GamePackLibraryTest {
         if (packs.size() != 2 || !packs.get(0).id.equals(a) || !packs.get(0).name.equals("Horde") ||
             !packs.get(0).mods.equals(java.util.Arrays.asList("first/a.pk3", "second/b.pk3")))
             throw new AssertionError("pack identity, deduplication or load order changed");
-        if (!GamePackLibrary.shown(0, true) || GamePackLibrary.shown(1, true) || GamePackLibrary.shown(2, false))
+        if (!GamePackLibrary.shown(0, true) || GamePackLibrary.shown(1, true) || GamePackLibrary.shown(2, false) ||
+            !GamePackLibrary.shown(3, true) || !GamePackLibrary.shown(3, false) ||
+            !GamePackLibrary.shown(4, true) || !GamePackLibrary.shown(4, false))
             throw new AssertionError("library filtering");
         if (GamePackLibrary.packSaveNamespace("base", packs.get(0).mods, a).equals(
             GamePackLibrary.packSaveNamespace("base", packs.get(0).mods, b)))

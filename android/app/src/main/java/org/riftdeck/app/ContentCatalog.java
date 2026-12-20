@@ -26,7 +26,7 @@ import java.security.NoSuchAlgorithmException;
 final class ContentCatalog extends SQLiteOpenHelper {
     interface Progress { void update(int directories, int files); }
     static final String GAMES = "games", MODS = "mods", UNCLASSIFIED = "unclassified";
-    private static final int SCHEMA_VERSION = 8;
+    private static final int SCHEMA_VERSION = 9;
     static final class Folder {
         final Uri uri; final String category; final int count; final boolean available;
         Folder(Uri uri, String category, int count, boolean available) { this.uri = uri; this.category = category; this.count = count; this.available = available; }
@@ -230,6 +230,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
         createExclusions(db);
         createClassifications(db);
         createManagedFiles(db);
+        createUserMetadata(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) createIndividuals(db);
@@ -263,7 +264,47 @@ final class ContentCatalog extends SQLiteOpenHelper {
         if (oldVersion < 6) createExclusions(db);
         if (oldVersion < 7) createClassifications(db);
         if (oldVersion < 8) createManagedFiles(db);
+        if (oldVersion < 9) createUserMetadata(db);
         if (newVersion != SCHEMA_VERSION) throw new IllegalStateException("Unsupported catalogue upgrade");
+    }
+    static final class UserMetadata {
+        boolean favourite;
+        long lastPlayed;
+        final ArrayList<String> tags = new ArrayList<>();
+    }
+    private static void createUserMetadata(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE user_metadata (id TEXT PRIMARY KEY, favourite INTEGER NOT NULL DEFAULT 0, last_played INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE TABLE user_tags (id TEXT NOT NULL, tag TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(id,tag))");
+    }
+    java.util.HashMap<String, UserMetadata> userMetadata() {
+        java.util.HashMap<String, UserMetadata> result = new java.util.HashMap<>();
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.rawQuery("SELECT id,favourite,last_played FROM user_metadata", null)) {
+            while (c.moveToNext()) { UserMetadata data = new UserMetadata(); data.favourite = c.getInt(1) != 0; data.lastPlayed = c.getLong(2); result.put(c.getString(0), data); }
+        }
+        try (Cursor c = db.rawQuery("SELECT id,tag FROM user_tags ORDER BY id,position", null)) {
+            while (c.moveToNext()) { UserMetadata data = result.get(c.getString(0)); if (data != null) data.tags.add(c.getString(1)); }
+        }
+        return result;
+    }
+    void setFavourite(String id, boolean favourite) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.execSQL("INSERT OR IGNORE INTO user_metadata(id) VALUES(?)", new Object[]{id});
+        db.execSQL("UPDATE user_metadata SET favourite=? WHERE id=?", new Object[]{favourite ? 1 : 0, id});
+    }
+    void setTags(String id, java.util.List<String> tags) {
+        SQLiteDatabase db = getWritableDatabase(); db.beginTransaction();
+        try {
+            db.execSQL("INSERT OR IGNORE INTO user_metadata(id) VALUES(?)", new Object[]{id});
+            db.execSQL("DELETE FROM user_tags WHERE id=?", new Object[]{id});
+            for (int i = 0; i < tags.size(); i++) db.execSQL("INSERT INTO user_tags(id,tag,position) VALUES(?,?,?)", new Object[]{id, tags.get(i), i});
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+    void recordPlayed(String id, long timestamp) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.execSQL("INSERT OR IGNORE INTO user_metadata(id) VALUES(?)", new Object[]{id});
+        db.execSQL("UPDATE user_metadata SET last_played=MAX(last_played,?) WHERE id=?", new Object[]{timestamp, id});
     }
     private static void createManagedFiles(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE managed_files (category TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, display_name TEXT NOT NULL, size INTEGER NOT NULL, needs_base INTEGER NOT NULL, available INTEGER NOT NULL, PRIMARY KEY(category,id,name))");

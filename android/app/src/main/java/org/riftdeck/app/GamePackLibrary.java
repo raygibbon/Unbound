@@ -44,7 +44,7 @@ final class GamePackLibrary {
     }
     static boolean validMods(Object mods) { return mods == null || mods instanceof String; }
     static boolean shown(int filter, boolean pack) {
-        return filter == 0 || (filter == 1 && !pack) || (filter == 2 && pack);
+        return filter == 0 || filter == 3 || filter == 4 || (filter == 1 && !pack) || (filter == 2 && pack);
     }
     static ArrayList<String> missingMods(Pack pack, Set<String> available) {
         ArrayList<String> missing = new ArrayList<>();

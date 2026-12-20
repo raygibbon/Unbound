@@ -23,7 +23,7 @@ public final class ContentCatalogMigrationTest {
         ContentCatalog catalog = new ContentCatalog(context, databaseName);
         try {
             SQLiteDatabase migrated = catalog.getReadableDatabase();
-            assertEquals(8, migrated.getVersion());
+            assertEquals(9, migrated.getVersion());
             assertEquals(0, count(migrated, "managed_files"));
             String managedId = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
             File managedRoot = new File(context.getFilesDir(), "migration-fixture");
@@ -82,12 +82,13 @@ public final class ContentCatalogMigrationTest {
             db.execSQL("INSERT INTO inventory_classifications(canonical_id,category) VALUES(?,?)",
                 new Object[]{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "mods"});
             db.execSQL("DROP TABLE managed_files");
+            db.execSQL("DROP TABLE user_tags"); db.execSQL("DROP TABLE user_metadata");
             db.setVersion(7);
         } finally { first.close(); }
         ContentCatalog migrated = new ContentCatalog(context, name);
         try {
             SQLiteDatabase db = migrated.getReadableDatabase();
-            assertEquals(8, db.getVersion());
+            assertEquals(9, db.getVersion());
             assertEquals(2, count(db, "canonical"));
             assertEquals("mods", scalar(db, "SELECT category FROM inventory_classifications"));
             assertEquals(0, count(db, "managed_files"));
