@@ -5,13 +5,13 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 ## Starting point and working-tree safety
 
 - Branch: `feature/unbound-2.0`, created from `origin/feature/android-platform` at `7f0b6f14fac242af73fde872923ddec1b5bf9c4a` after fetching origin.
-- Pre-existing uncommitted changes: `android/app/src/main/java/org/riftdeck/app/LauncherActivity.java` and `android/app/src/androidTest/java/org/riftdeck/app/ContentCatalogReconnectTest.java`. Preserve them; they were present before this work and are not included in the cleanup commit. Baseline tests below ran with these changes present.
+- The two previously uncommitted changes to `LauncherActivity.java` and `ContentCatalogReconnectTest.java` were committed between sessions as `95e77ec967643f6a0b060bb3d539e77d963fdc8f`; their contents remain present. Baseline tests ran with these changes present.
 - Other fetched branches: `origin/main` and `origin/docs/beta-design`; local `main` and `backup/pre-android-platform`. The beta-design branch contains additional design documents; it is not the implementation base.
 
 ## Milestones and tasks
 
 - **U01 — in progress:** inspect all branches and code, inventory duplicate/dead code, configuration and content systems, naming, tracked generated files, UI, performance and tests; establish clean reproducible host and Android baselines. Branch created and initial inventory begun; full audit remains.
-- **U02 — in progress:** remove verified generated files and ignore them (six Python bytecode files removed from index); investigate and consolidate obsolete code, branding and documentation; write accurate README; preserve license, application identity and data.
+- **U02 — in progress:** remove verified generated files and ignore them (six Python bytecode files removed from index); investigate and consolidate obsolete code, branding and documentation; write accurate README (initial replacement written; upstream README preserved); preserve license, application identity and data.
 - **U03 — not started:** define lifecycle, UI, library, packs, configuration, storage, input, engine and diagnostics boundaries; isolate upstream changes; split oversized components and consolidate execution paths.
 - **U04 — not started:** consolidate catalogue and pack management; discovery, search/tags, artwork, favourites, recent games, dependency resolution, deterministic ordering, safe import/removal, duplicates, isolation and migration.
 - **U05 — not started:** implement and validate defaults/global/game/session hierarchy and gameplay, graphics, touch, controller, audio and advanced settings; ensure persistence and engine ownership.
@@ -25,17 +25,17 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 ## Baseline evidence and findings
 
 - `sh tools/riftdeck/test-host.sh`: passed on 2026-12-20 with the two pre-existing changes present. Full local log: `build/unbound-2-host-baseline.log` (ignored build output).
-- Initial Android build without environment variables failed because `ANDROID_NDK_HOME` was not set; NDK 27.0.12077973 is installed under `~/Android/Sdk/ndk`. Retry with `ANDROID_HOME`, `ANDROID_SDK_ROOT` and `ANDROID_NDK_HOME` set is underway; inspect `build/unbound-2-android-baseline.log` for result. A prior output artifact is not evidence of this build passing.
+- Initial Android build without environment variables failed because `ANDROID_NDK_HOME` was not set; NDK 27.0.12077973 is installed under `~/Android/Sdk/ndk`. Retry with `ANDROID_HOME`, `ANDROID_SDK_ROOT` and `ANDROID_NDK_HOME` set completed successfully (`build/unbound-2-android-baseline.log`, final APK stage status 0). `sh tools/riftdeck/verify-android.sh` passed signature, ARM64 ELF, direct dependencies, JNI/SDL exports, resources and source marker; SHA-256 `a7000b86e66e772b9f38d568563049625249ceffa6107321427929b5037c9ab8`. Dynamic loading and device execution were not tested.
 - `adb devices -l` showed one unauthorized USB device. No connected instrumentation, physical-device or game-compatibility tests have been performed in this session.
-- Initial inventory: `LauncherActivity.java` is 2,122 lines and `ContentCatalog.java` 773 lines; `ManagedGames`, `ContentCatalog`, and `GamePackLibrary` coexist. Their responsibilities and migration dependencies still need detailed investigation before consolidation. Six tracked Python bytecode files were found. Existing app ID `org.riftdeck.app` must remain stable for data compatibility.
+- Initial inventory: `LauncherActivity.java` is 2,122 lines and `ContentCatalog.java` 773 lines; `ManagedGames`, `ContentCatalog`, and `GamePackLibrary` coexist. The launcher merges `ManagedGames` private-file listings and `ContentCatalog` SQLite document references, while `GamePackLibrary` reads records from launcher preferences. Their identities and migration dependencies need detailed investigation before consolidation. `GameActivity` assembles renderer and profile arguments around `NativeLaunch`, while launcher settings are spread across launcher and controller preferences. Six tracked Python bytecode files were found. Existing app ID `org.riftdeck.app` must remain stable for data compatibility.
 - An APK release build is not yet established; existing Cart documentation says the adapter currently supports debug builds only.
 
 ## Outstanding defects and blockers
 
 - The requested end-to-end redesign and validation remain incomplete; no compatibility claim is made.
 - Device authorization is required for connected tests. Game files and suitable test devices have not been established.
-- The two pre-existing edits must not be accidentally committed or discarded.
+- Preserve the existing data and the changes in commit `95e77ec96` during migration.
 
 ## Exact next action
 
-Check the active Android build and record its exit status. If interrupted, rerun `ANDROID_HOME="$HOME/Android/Sdk" ANDROID_SDK_ROOT="$HOME/Android/Sdk" ANDROID_NDK_HOME="$HOME/Android/Sdk/ndk/27.0.12077973" sh tools/riftdeck/build-android.sh` and verify the resulting APK. Continue the U01 audit and work through the remaining milestones, updating this file and committing validated work without including the pre-existing edits.
+Continue the U01 audit, especially catalogue/configuration persistence and upstream modifications; then implement safe consolidation and migration. Continue U02–U11 and record tests and commits as work proceeds.
