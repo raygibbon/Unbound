@@ -651,15 +651,23 @@ void G_BuildTiccmd (usercmd_t *cmd)
 	// Keep the Android pitch boundary authoritative regardless of individual bindings.
 #ifdef __ANDROID__
 	static int previousAimMode = -1;
-	const int aimMode = unbound_aim_mode == 0 ? 0 : 1;
-	if (unbound_aim_centre(previousAimMode, aimMode)) {
+	const int aimMode = !demoplayback && unbound_aim_mode == 0 ? 0 : 1;
+	AActor *aimPlayer = players[consoleplayer].mo;
+	const bool offLevel = aimPlayer && aimPlayer->Angles.Pitch != nullAngle && !players[consoleplayer].centering;
+	if (!demoplayback && unbound_aim_centre(previousAimMode, aimMode, offLevel)) {
 		LocalViewPitch = 0;
 		Net_WriteInt8(DEM_CENTERVIEW);
 	}
-	previousAimMode = aimMode;
-	if (freelook != (aimMode != 0)) freelook = aimMode != 0;
+	previousAimMode = demoplayback ? -1 : aimMode;
+	if (!demoplayback && freelook != (aimMode != 0)) freelook = aimMode != 0;
+	// Local settings must not be defeated by stale single-player server flags.
+	// Multiplayer rules remain authoritative on the server.
+	const int adjustedFlags = unbound_aim_freelook_flags(aimMode, netgame, demoplayback, dmflags, DF_NO_FREELOOK, DF_YES_FREELOOK);
+	const int adjustedFlags2 = unbound_aim_autoaim_flags(netgame, demoplayback, dmflags2, DF2_NOAUTOAIM);
+	if (dmflags != adjustedFlags) dmflags = adjustedFlags;
+	if (dmflags2 != adjustedFlags2) dmflags2 = adjustedFlags2;
 	float desiredAutoaim = aimMode == 0 ? 35.f : clamp<float>(unbound_freelook_autoaim, 0.f, 35.f);
-	if (autoaim != desiredAutoaim) autoaim = desiredAutoaim;
+	if (!demoplayback && autoaim != desiredAutoaim) autoaim = desiredAutoaim;
 #else
 	const int aimMode = 1;
 #endif
@@ -947,8 +955,10 @@ static int LookAdjust(int look)
 void G_AddViewPitch (int look, bool mouse)
 {
 #ifdef __ANDROID__
-	look = unbound_aim_pitch(unbound_aim_mode, look);
-	if (unbound_aim_mode == 0) { LocalViewPitch = 0; return; }
+	if (!demoplayback) {
+		look = unbound_aim_pitch(unbound_aim_mode, look);
+		if (unbound_aim_mode == 0) { LocalViewPitch = 0; return; }
+	}
 #endif
 	if (gamestate == GS_TITLELEVEL)
 	{

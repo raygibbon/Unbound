@@ -3413,7 +3413,7 @@ static bool System_DispatchEvent(event_t* ev)
 	{
 #ifdef __ANDROID__
 		// Classic aiming ignores vertical mouse motion rather than converting it to movement.
-		if (unbound_aim_mode == 0) ev->y = 0;
+		if (!demoplayback && unbound_aim_mode == 0) ev->y = 0;
 #endif
 		if (buttonMap.ButtonDown(Button_Mlook) || freelook)
 		{
