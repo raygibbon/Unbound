@@ -1,3 +1,5 @@
 /build/
 /android/.gradle/
 /android/app/build/
+__pycache__/
+*.py[cod]
