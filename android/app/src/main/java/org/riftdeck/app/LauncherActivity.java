@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.view.View;
 import android.widget.TextView;
 import android.widget.EditText;
 import java.io.File;
@@ -164,230 +165,450 @@ public final class LauncherActivity extends Activity {
         if (button.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)button.getParent()).removeView(button);
         styleButton(button, button == play); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(42)); lp.setMargins(dp(3), dp(3), dp(3), dp(3)); parent.addView(button, lp);
     }
+
     private void buildLauncher() {
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); if (theme.appearance.get("background_visible", true)) root.setBackground(theme.tiledStone()); else root.setBackgroundColor(0xff151210);
-        android.widget.FrameLayout header = new android.widget.FrameLayout(this); header.setBackground(theme.asset("header", "backgrounds/hellscape"));
+        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(UnboundTheme.BG);
+        // Top bar
+        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        top.setBackgroundColor(UnboundTheme.SURFACE); top.setPadding(dp(16), dp(10), dp(16), dp(10));
         android.widget.ImageView logo = new android.widget.ImageView(this); logo.setImageDrawable(theme.asset("logo", "branding/logo"));
-        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); header.addView(logo, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        root.addView(header, new LinearLayout.LayoutParams(-1, dp(theme.appearance.get("header_height", theme.dimension("header_height", 88), 48, 150))));
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); logo.setAdjustViewBounds(true);
+        top.addView(logo, new LinearLayout.LayoutParams(dp(140), dp(44)));
+        LinearLayout topText = new LinearLayout(this); topText.setOrientation(LinearLayout.VERTICAL); topText.setPadding(dp(12), 0, 0, 0);
+        TextView brand = theme.muted("UNBOUND", 11); brand.setLetterSpacing(0.15f); topText.addView(brand);
+        TextView tagline = theme.muted("Your games. Your mods. One launcher.", 12); topText.addView(tagline);
+        top.addView(topText, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView topStatus = theme.muted("Powered by UZDoom", 11); top.addView(topStatus);
+        root.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        View accentLine = new View(this); accentLine.setBackgroundColor(UnboundTheme.ACCENT); root.addView(accentLine, new LinearLayout.LayoutParams(-1, dp(2)));
+
         LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.HORIZONTAL); root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
-        int windowWidth = getResources().getDisplayMetrics().widthPixels;
-        int navWidth = Math.min(dp(128), Math.max(dp(82), windowWidth * 16 / 100));
-        int detailWidth = Math.min(dp(205), Math.max(dp(150), windowWidth * 24 / 100));
-        ScrollView navScroll = new ScrollView(this); navScroll.setFillViewport(false); navScroll.setBackground(theme.panelBackground()); body.addView(navScroll, new LinearLayout.LayoutParams(navWidth, -1));
-        LinearLayout nav = new LinearLayout(this); nav.setOrientation(LinearLayout.VERTICAL); nav.setPadding(dp(4), dp(3), dp(4), dp(3)); navScroll.addView(nav);
-        String[] sections = {"Library", "Mods", "Game Packs", "Settings", "About", "Inventory"};
-        String[] icons = {"library", "mods", "packs", "settings", "about", "library"};
-        int iconSize = theme.appearance.get("nav_icon_size", theme.dimension("nav_icon_width", 24), 16, 40);
+        boolean wide = getResources().getDisplayMetrics().widthPixels >= dp(720);
+        int navWidth = wide ? dp(180) : dp(72);
+
+        // Nav rail
+        ScrollView navScroll = new ScrollView(this); navScroll.setFillViewport(false); navScroll.setBackgroundColor(UnboundTheme.SURFACE);
+        body.addView(navScroll, new LinearLayout.LayoutParams(navWidth, -1));
+        LinearLayout nav = new LinearLayout(this); nav.setOrientation(LinearLayout.VERTICAL); nav.setPadding(dp(8), dp(12), dp(8), dp(12)); navScroll.addView(nav);
+        String[] sections = {"Home", "Library", "Game Packs", "Content", "Settings", "About"};
+        String[] icons = {"library", "library", "packs", "mods", "settings", "about"};
+        navigation.clear();
         for (int i = 0; i < sections.length; i++) {
-            final int section = i; Button b = new Button(this); b.setText(theme.appearance.get("nav_labels", true) ? sections[i] : "");
-            b.setContentDescription(sections[i]); b.setMaxLines(2); b.setEllipsize(android.text.TextUtils.TruncateAt.END); b.setPadding(dp(6), dp(4), dp(6), dp(4)); b.setOnClickListener(v -> showSection(section)); styleButton(b, false);
+            final int section = i; Button b = new Button(this);
+            b.setText(wide ? sections[i] : ""); b.setContentDescription(sections[i]);
+            b.setAllCaps(false); b.setGravity(wide ? (android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL) : android.view.Gravity.CENTER);
+            b.setPadding(dp(12), dp(10), dp(12), dp(10));
+            b.setOnClickListener(v -> showSection(section)); theme.styleNavButton(b);
             android.graphics.drawable.Drawable icon = artwork("icons/" + icons[i] + "_glyph");
             if (icon == null) icon = theme.asset("fallback", "icon");
-            int availableIconWidth = Math.max(dp(16), navWidth - dp(theme.appearance.get("nav_labels", true) ? 72 : 20));
-            int iconWidth = Math.min(dp(iconSize), availableIconWidth);
-            if (icon != null) { int iconHeight = LauncherLayout.iconHeight(iconWidth, icon.getIntrinsicWidth(), icon.getIntrinsicHeight());
-                icon.setBounds(0, 0, iconWidth, iconHeight); b.setCompoundDrawables(icon, null, null, null);
-                int textHeight = (int)Math.ceil(2 * 13 * theme.appearance.get("font_size", 100, 75, 140) / 100f * getResources().getDisplayMetrics().scaledDensity);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(Math.max(dp(44), iconHeight + dp(12)), textHeight + dp(10))); lp.setMargins(dp(2), dp(2), dp(2), dp(2)); nav.addView(b, lp);
-            } else nav.addView(b, new LinearLayout.LayoutParams(-1, dp(44)));
+            int iconSize = dp(22);
+            if (icon != null) { icon.setBounds(0, 0, iconSize, LauncherLayout.iconHeight(iconSize, icon.getIntrinsicWidth(), icon.getIntrinsicHeight())); b.setCompoundDrawables(icon, null, null, null); b.setCompoundDrawablePadding(dp(10)); }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48)); lp.setMargins(0, dp(2), 0, dp(2)); nav.addView(b, lp);
             navigation.add(b);
         }
-        contentPanel = new LinearLayout(this); contentPanel.setOrientation(LinearLayout.VERTICAL); contentPanel.setBackground(theme.panelBackground()); contentPanel.setPadding(dp(12), dp(8), dp(12), dp(8)); body.addView(contentPanel, new LinearLayout.LayoutParams(0, -1, 1));
-        detailsPanel = new LinearLayout(this); detailsPanel.setOrientation(LinearLayout.VERTICAL); detailsPanel.setBackground(theme.panelBackground()); detailsPanel.setPadding(dp(5), dp(4), dp(5), dp(4));
-        body.addView(detailsPanel, new LinearLayout.LayoutParams(detailWidth, -1));
-        detailsArtwork = new android.widget.ImageView(this); detailsArtwork.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); detailsPanel.addView(detailsArtwork, new LinearLayout.LayoutParams(-1, 0, 1));
-        launchSummary.setTextColor(android.graphics.Color.WHITE); launchSummary.setTextSize(12); detailsPanel.addView(launchSummary);
-        addButton(detailsPanel, play); addButton(detailsPanel, modSelect); addButton(detailsPanel, profileSettings);
+        // spacer
+        View navSpacer = new View(this); nav.addView(navSpacer, new LinearLayout.LayoutParams(-1, 0, 1));
+        Button navPlay = new Button(this); navPlay.setText(wide ? "Play" : "▶"); navPlay.setContentDescription("Play");
+        theme.stylePlayButton(navPlay); navPlay.setOnClickListener(v -> startSelectedGame());
+        nav.addView(navPlay, new LinearLayout.LayoutParams(-1, dp(48)));
+        // keep reference for enable/disable
+        play = navPlay; // will be re-added in details too; keep as primary action
+
+        // Content
+        contentPanel = new LinearLayout(this); contentPanel.setOrientation(LinearLayout.VERTICAL);
+        contentPanel.setBackgroundColor(UnboundTheme.BG); contentPanel.setPadding(dp(16), dp(14), dp(16), dp(14));
+        body.addView(contentPanel, new LinearLayout.LayoutParams(0, -1, 1));
+
+        // Details pane
+        detailsPanel = new LinearLayout(this); detailsPanel.setOrientation(LinearLayout.VERTICAL);
+        detailsPanel.setBackgroundColor(UnboundTheme.SURFACE); detailsPanel.setPadding(dp(14), dp(14), dp(14), dp(14));
+        int detailWidth = wide ? Math.min(dp(300), Math.max(dp(240), getResources().getDisplayMetrics().widthPixels * 24 / 100)) : 0;
+        if (wide) body.addView(detailsPanel, new LinearLayout.LayoutParams(detailWidth, -1));
+        detailsArtwork = new android.widget.ImageView(this); detailsArtwork.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        detailsArtwork.setAdjustViewBounds(true); detailsArtwork.setBackground(theme.rounded(UnboundTheme.CARD, UnboundTheme.BORDER_SOFT, dp(1), dp(10)));
+        detailsPanel.addView(detailsArtwork, new LinearLayout.LayoutParams(-1, dp(220)));
+        launchSummary = new TextView(this); launchSummary.setTextColor(UnboundTheme.TEXT_MUTED); launchSummary.setTextSize(theme.sp(13));
+        launchSummary.setPadding(0, dp(10), 0, dp(10)); launchSummary.setLineSpacing(dp(2), 1f); detailsPanel.addView(launchSummary);
+        // action buttons in details
+        Button playDetail = new Button(this); playDetail.setText("Play"); theme.stylePlayButton(playDetail); playDetail.setOnClickListener(v -> startSelectedGame());
+        LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(-1, dp(52)); playLp.setMargins(0, dp(4), 0, dp(6)); detailsPanel.addView(playDetail, playLp);
+        // keep play reference to the visible detail button for enable state; also style nav play
+        this.play = playDetail;
+        addButton(detailsPanel, modSelect); addButton(detailsPanel, profileSettings);
         packActionsButton = new Button(this); packActionsButton.setText("Pack actions");
         packActionsButton.setOnClickListener(v -> { ManagedGames.Game game = selectedGame(); if (game != null && selectedPackId != null) packActions(game, selectedPackId); });
         addButton(detailsPanel, packActionsButton); packActionsButton.setVisibility(android.view.View.GONE);
-        TextView hints = label("A SELECT    B BACK    X MODS    Y OPTIONS    LB/RB SECTIONS    D-PAD NAVIGATE", 10); hints.setBackgroundColor(0xff332b25); if (theme.appearance.get("hints_visible", true)) root.addView(hints);
-        contentPanel.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (right - left > 0 && right - left != oldRight - oldLeft && currentSection == 0) showSection(currentSection);
+
+        // Bottom hint bar
+        TextView hints = theme.muted("A Select    B Back    X Mods    Y Options    LB/RB Sections    D-Pad Navigate", 11);
+        hints.setBackgroundColor(UnboundTheme.SURFACE); hints.setPadding(dp(16), dp(8), dp(16), dp(8));
+        hints.setLetterSpacing(0.02f);
+        if (theme.appearance.get("hints_visible", true)) root.addView(hints);
+
+        contentPanel.addOnLayoutChangeListener((v, left, top2, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left > 0 && right - left != oldRight - oldLeft && (currentSection == 0 || currentSection == 1)) showSection(currentSection);
         });
         setContentView(root);
     }
+
     private void showSection(int section) {
         currentSection = section; for (int i = 0; i < navigation.size(); i++) navigation.get(i).setSelected(i == section); contentPanel.removeAllViews();
-        contentPanel.addView(label(new String[]{"GAME LIBRARY", "MOD LIBRARY", "GAME PACKS", "SETTINGS", "ABOUT", "INVENTORY MANAGEMENT"}[section], 18));
-        ScrollView scroll = new ScrollView(this); contentPanel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        String[] titles = {"HOME", "GAME LIBRARY", "GAME PACKS", "CONTENT MANAGER", "SETTINGS", "ABOUT"};
+        TextView heading = theme.title(titles[section], 24); heading.setPadding(0,0,0,dp(4)); contentPanel.addView(heading);
+        String[] subs = {"Jump back in, or pick something new.", "Browse and launch your games.", "Create and manage mod packs for your games.", "Manage imported games, mods, folders, and storage.", "Tune gameplay, controls, and appearance.", "About Unbound."};
+        contentPanel.addView(theme.muted(subs[section], 13));
+        View sep = new View(this); sep.setBackgroundColor(UnboundTheme.BORDER_SOFT);
+        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))); sepLp.setMargins(0, dp(10), 0, dp(10)); contentPanel.addView(sep, sepLp);
+        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); contentPanel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); scroll.addView(panel);
-        if (section == 0) {
-            LinearLayout actions = new LinearLayout(this); panel.addView(actions);
-            for (Button b : new Button[]{folder, rescan, files}) { if (b.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)b.getParent()).removeView(b); styleButton(b, false); actions.addView(b, new LinearLayout.LayoutParams(0, dp(44), 1)); }
-            Button manageFolders = new Button(this); manageFolders.setText("Manage Folders"); manageFolders.setEnabled(!busy); manageFolders.setOnClickListener(v -> manageFolders()); addButton(panel, manageFolders);
-            Button manageInventory = new Button(this); manageInventory.setText("Inventory Management"); manageInventory.setEnabled(!busy); manageInventory.setOnClickListener(v -> showSection(5)); addButton(panel, manageInventory);
-            Button savePack = new Button(this); savePack.setText("Save current selection as Game Pack");
-            savePack.setEnabled(!busy && selectedGame() != null); savePack.setOnClickListener(v -> editPackName(selectedGame(), true, true)); addButton(panel, savePack);
-            LinearLayout filters = new LinearLayout(this); panel.addView(filters);
-            String[] filterLabels = {"All", "Games", "Packs", "Favourites", "Recent"};
-            for (int i = 0; i < filterLabels.length; i++) {
-                final int filter = i; Button button = new Button(this); button.setText(filterLabels[i]); styleButton(button, false);
-                button.setSelected(libraryFilter == i); button.setOnClickListener(v -> { libraryFilter = filter; showSection(0); });
-                filters.addView(button, new LinearLayout.LayoutParams(0, dp(44), 1));
+        if (section == 0) showHome(panel);
+        else if (section == 1) showLibrary(panel);
+        else if (section == 2) showPacksScreen(panel);
+        else if (section == 3) showContentManager(panel);
+        else if (section == 4) showSettingsScreen(panel);
+        else if (section == 5) showAbout(panel);
+        if (status.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)status.getParent()).removeView(status);
+        status.setTextColor(UnboundTheme.TEXT_MUTED); status.setTextSize(theme.sp(12)); status.setPadding(0, dp(10), 0, 0); panel.addView(status);
+        if (busy) { addButton(panel, cancel); }
+    }
+
+    private void showHome(LinearLayout panel) {
+        ManagedGames.Game selected = selectedGame();
+        // Continue / hero
+        LinearLayout hero = UiKit.sectionCard(this, theme);
+        hero.setOrientation(LinearLayout.HORIZONTAL); hero.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.ImageView art = new android.widget.ImageView(this); art.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        art.setClipToOutline(true);
+        int artW = dp(180); int artH = dp(240);
+        if (selected != null) art.setImageDrawable(selectedPackId != null ? packArtwork(selected, selectedPackId) : contentArtwork("game", selected, coverName(selected)));
+        else art.setImageDrawable(theme.asset("fallback", "icon"));
+        hero.addView(art, new LinearLayout.LayoutParams(artW, artH));
+        LinearLayout heroText = new LinearLayout(this); heroText.setOrientation(LinearLayout.VERTICAL); heroText.setPadding(dp(16), dp(6), dp(6), dp(6));
+        heroText.addView(theme.muted(selected != null ? "CONTINUE PLAYING" : "WELCOME", 11));
+        TextView heroTitle = theme.title(selected != null ? overrides.name("game", selected.hash, selected.wad.getName()) : "Build your library", 24);
+        heroTitle.setPadding(0, dp(6), 0, dp(6)); heroText.addView(heroTitle);
+        String meta = selected == null ? "Add a game folder or file to get started."
+            : "Engine: UZDoom\nProfile: " + currentPackName(selected) + "\nActive mods: " + selectedMods(selected).size();
+        TextView metaView = theme.muted(meta, 13); metaView.setLineSpacing(dp(2), 1f); heroText.addView(metaView);
+        LinearLayout heroActions = new LinearLayout(this); heroActions.setOrientation(LinearLayout.HORIZONTAL); heroActions.setPadding(0, dp(14), 0, 0);
+        Button heroPlay = new Button(this); heroPlay.setText(selected != null ? "Play" : "Add games"); theme.stylePlayButton(heroPlay);
+        heroPlay.setEnabled(!busy && (selected == null || (selected.available && !selected.info.needsBase)));
+        heroPlay.setOnClickListener(v -> { if (selected == null) { showSection(1); } else startSelectedGame(); });
+        heroActions.addView(heroPlay, new LinearLayout.LayoutParams(dp(160), dp(48)));
+        if (selected != null) {
+            Button change = new Button(this); change.setText("Configure"); theme.styleButton(change, false); change.setOnClickListener(v -> showProfileSettings());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(48)); lp.setMargins(dp(10),0,0,0); heroActions.addView(change, lp);
+        }
+        heroText.addView(heroActions);
+        hero.addView(heroText, new LinearLayout.LayoutParams(0, -2, 1));
+        UiKit.addCard(panel, hero, theme, 4);
+
+        // Quick actions
+        LinearLayout quick = new LinearLayout(this); quick.setOrientation(LinearLayout.HORIZONTAL);
+        Button addFolderBtn = UiKit.actionButton(this, theme, "Add folder", false, v -> { Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE); intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION); try { startActivityForResult(intent, SELECT_FOLDER); } catch (Exception e) { showGames("Cannot open folder picker: " + message(e)); } });
+        Button addFileBtn = UiKit.actionButton(this, theme, "Add file", false, v -> selectDocuments(SELECT_FILES));
+        Button packsBtn = UiKit.actionButton(this, theme, "Game packs", false, v -> showSection(2));
+        Button contentBtn = UiKit.actionButton(this, theme, "Content manager", false, v -> showSection(3));
+        for (Button b : new Button[]{addFolderBtn, addFileBtn, packsBtn, contentBtn}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1); lp.setMargins(0,0,dp(8),0); quick.addView(b, lp); b.setEnabled(!busy); }
+        UiKit.addCard(panel, quick, theme, 8);
+
+        // Favourites / Recent
+        addGameStrip(panel, "Favourites", true, false);
+        addGameStrip(panel, "Recently played", false, true);
+    }
+
+    private void addGameStrip(LinearLayout panel, String title, boolean favouritesOnly, boolean recentOnly) {
+        ArrayList<ManagedGames.Game> items = new ArrayList<>();
+        for (ManagedGames.Game g : libraryGames) {
+            if (favouritesOnly && !libraryRepository.favourite(g.hash)) continue;
+            if (recentOnly && libraryRepository.lastPlayed(g.hash) == 0) continue;
+            if (!ContentCatalog.GAMES.equals(libraryRepository.classification(g.hash, ContentCatalog.GAMES))) continue;
+            if (libraryRepository.isExcluded(ContentCatalog.GAMES, g.hash)) continue;
+            items.add(g);
+        }
+        if (recentOnly) java.util.Collections.sort(items, (a,b) -> Long.compare(libraryRepository.lastPlayed(b.hash), libraryRepository.lastPlayed(a.hash)));
+        if (items.isEmpty()) return;
+        panel.addView(theme.title(title, 18));
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setPadding(0, dp(8), 0, dp(8));
+        int count = Math.min(items.size(), 12);
+        for (int i = 0; i < count; i++) {
+            final ManagedGames.Game game = items.get(i);
+            LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(8), dp(8), dp(8), dp(8));
+            card.setBackground(theme.cardBackground()); card.setFocusable(true); card.setClickable(true);
+            android.widget.ImageView img = new android.widget.ImageView(this); img.setImageDrawable(contentArtwork("game", game, coverName(game)));
+            img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP); img.setAdjustViewBounds(true);
+            card.addView(img, new LinearLayout.LayoutParams(dp(120), dp(160)));
+            TextView name = theme.label((libraryRepository.favourite(game.hash) ? "★ " : "") + overrides.name("game", game.hash, game.wad.getName()), 12);
+            name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); name.setPadding(0, dp(6), 0, 0); card.addView(name);
+            card.setOnClickListener(v -> { if (!busy) { selectGame(game); showSection(0); } });
+            card.setOnLongClickListener(v -> { contentMenu("game", game); return true; });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(136), -2); lp.setMargins(0,0,dp(10),0); row.addView(card, lp);
+        }
+        hs.addView(row); UiKit.addCard(panel, hs, theme, 2);
+    }
+
+    private void showLibrary(LinearLayout panel) {
+        LinearLayout actions = new LinearLayout(this); actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button addFolderBtn = UiKit.actionButton(this, theme, "Add folder", false, v -> { Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE); intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION); try { startActivityForResult(intent, SELECT_FOLDER); } catch (Exception e) { showGames("Cannot open folder picker: " + message(e)); } });
+        Button addFileBtn = UiKit.actionButton(this, theme, "Add file", false, v -> selectDocuments(SELECT_FILES));
+        Button scanBtn = UiKit.actionButton(this, theme, "Rescan", false, v -> scanFolders(libraryRepository.foldersIfReady()));
+        Button savePackBtn = UiKit.actionButton(this, theme, "Save as pack", false, v -> editPackName(selectedGame(), true, true));
+        savePackBtn.setEnabled(!busy && selectedGame() != null);
+        for (Button b : new Button[]{addFolderBtn, addFileBtn, scanBtn, savePackBtn}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1); lp.setMargins(0,0,dp(8),0); actions.addView(b, lp); b.setEnabled(!busy && b != savePackBtn ? true : b.isEnabled()); }
+        addFolderBtn.setEnabled(!busy); addFileBtn.setEnabled(!busy); scanBtn.setEnabled(!busy && (!libraryRepository.foldersIfReady().isEmpty() || !libraryRepository.entriesIfReady(ContentCatalog.GAMES).isEmpty() || !libraryRepository.entriesIfReady(ContentCatalog.MODS).isEmpty()));
+        UiKit.addCard(panel, actions, theme, 2);
+
+        // Filters
+        LinearLayout filters = new LinearLayout(this); filters.setOrientation(LinearLayout.HORIZONTAL);
+        String[] filterLabels = {"All", "Games", "Packs", "Favourites", "Recent"};
+        for (int i = 0; i < filterLabels.length; i++) {
+            final int filter = i; Button button = new Button(this); button.setText(filterLabels[i]);
+            theme.styleButton(button, false); button.setTextSize(theme.sp(12));
+            boolean active = libraryFilter == i; button.setSelected(active);
+            button.setBackground(theme.chipBackground(active)); button.setTextColor(active ? UnboundTheme.ACCENT_STRONG : UnboundTheme.TEXT_MUTED);
+            button.setOnClickListener(v -> { libraryFilter = filter; showSection(1); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(38)); lp.setMargins(0,0,dp(8),0); filters.addView(button, lp);
+        }
+        panel.addView(filters);
+
+        EditText librarySearch = new EditText(this); librarySearch.setSingleLine(true); librarySearch.setHint("Search games, packs, and tags");
+        librarySearch.setTextColor(UnboundTheme.TEXT); librarySearch.setHintTextColor(UnboundTheme.TEXT_MUTED);
+        librarySearch.setBackground(theme.rounded(UnboundTheme.SURFACE_ALT, UnboundTheme.BORDER, dp(1), dp(10)));
+        librarySearch.setPadding(dp(12), dp(10), dp(12), dp(10));
+        librarySearch.setText(libraryQuery);
+        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(-1, -2); searchLp.setMargins(0, dp(10), 0, dp(10)); panel.addView(librarySearch, searchLp);
+
+        HashMap<android.view.View, String> searchNames = new HashMap<>(), searchIds = new HashMap<>();
+        if (games.isEmpty()) panel.addView(theme.muted("Your library is empty. Add a games folder or file to begin.", 14));
+        gameCards.clear();
+        android.widget.GridLayout grid = new android.widget.GridLayout(this);
+        int gridWidth = contentPanel.getWidth(); if (gridWidth == 0) gridWidth = Math.max(dp(320), getResources().getDisplayMetrics().widthPixels * 60 / 100);
+        int coverDp = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 170);
+        int cellWidth = dp(coverDp + 28) + dp(10);
+        int available = Math.max(1, gridWidth - contentPanel.getPaddingLeft() - contentPanel.getPaddingRight());
+        int columns = LauncherLayout.columns(available, cellWidth, theme.appearance.get("grid_columns", 0, 0, 5)); grid.setColumnCount(columns); panel.addView(grid);
+
+        for (ManagedGames.Game game : libraryGames) {
+            if (!GamePackLibrary.shown(libraryFilter, false)) continue;
+            if (libraryFilter == 3 && !libraryRepository.favourite(game.hash)) continue;
+            if (libraryFilter == 4 && libraryRepository.lastPlayed(game.hash) == 0) continue;
+            if (!ContentCatalog.GAMES.equals(libraryRepository.classification(game.hash, ContentCatalog.GAMES))) continue;
+            if (libraryRepository.isExcluded(ContentCatalog.GAMES, game.hash)) continue;
+            LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(8), dp(8), dp(8), dp(8));
+            card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground()); card.setSelected(selectedPackId == null && gameId(game).equals(selectedId));
+            android.widget.ImageView image = new android.widget.ImageView(this); image.setImageDrawable(contentArtwork("game", game, coverName(game)));
+            image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP); image.setAdjustViewBounds(true); image.setClipToOutline(true);
+            int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 170);
+            card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize + 20)));
+            String displayName = overrides.name("game", game.hash, game.wad.getName());
+            searchNames.put(card, displayName); searchIds.put(card, game.hash);
+            TextView name = label((libraryRepository.favourite(game.hash) ? "★ " : "") + displayName, 13); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); name.setPadding(0, dp(6), 0, 0); card.addView(name);
+            TextView kind = theme.muted("Game", 11); card.addView(kind);
+            card.setContentDescription("Select " + game.wad.getName());
+            card.setOnLongClickListener(v -> { contentMenu("game", game); return true; });
+            card.setOnClickListener(v -> { if (!busy) { selectGame(game); for (android.view.View c : gameCards) c.setSelected(c == card); } });
+            android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 28); cell.height = -2; cell.setMargins(dp(4), dp(4), dp(4), dp(4)); grid.addView(card, cell); gameCards.add(card);
+        }
+        if (GamePackLibrary.shown(libraryFilter, true)) {
+            ArrayList<GamePackLibrary.Pack> visiblePacks = new ArrayList<>();
+            HashMap<String, TextView> packStatuses = new HashMap<>();
+            java.util.HashSet<String> knownBases = new java.util.HashSet<>();
+            for (ManagedGames.Game game : games) knownBases.add(game.hash);
+            for (ManagedGames.Game game : games) for (GamePackLibrary.Pack pack : libraryRepository.packsIfReady(game.hash)) {
+                if (libraryFilter == 3 && !libraryRepository.favourite(pack.id)) continue;
+                if (libraryFilter == 4 && libraryRepository.lastPlayed(pack.id) == 0) continue;
+                LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(8), dp(8), dp(8), dp(8));
+                card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground());
+                card.setSelected(gameId(game).equals(selectedId) && pack.id.equals(selectedPackId));
+                android.widget.ImageView image = new android.widget.ImageView(this); image.setImageDrawable(packArtwork(game, pack.id));
+                image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP); image.setAdjustViewBounds(true);
+                int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 170);
+                card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize + 20)));
+                searchNames.put(card, pack.name); searchIds.put(card, pack.id);
+                TextView name = label((libraryRepository.favourite(pack.id) ? "★ " : "") + pack.name, 13); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); name.setPadding(0, dp(6), 0, 0); card.addView(name);
+                TextView kind = theme.muted(pack.supported ? "Pack · " + pack.mods.size() + " mods" : "Unsupported pack", 11); kind.setSingleLine(true); kind.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(kind);
+                visiblePacks.add(pack); packStatuses.put(pack.base + "." + pack.id, kind);
+                card.setContentDescription("Select Game Pack " + pack.name);
+                card.setOnClickListener(v -> { if (!busy) { selectPack(game, pack.id); for (android.view.View c : gameCards) c.setSelected(c == card); } });
+                card.setOnLongClickListener(v -> { if (!busy) { selectPack(game, pack.id); packActions(game, pack.id); } return true; });
+                android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 28); cell.height = -2; cell.setMargins(dp(4), dp(4), dp(4), dp(4)); grid.addView(card, cell); gameCards.add(card);
             }
-            EditText librarySearch = new EditText(this); librarySearch.setSingleLine(true); librarySearch.setHint("Search games and tags");
-            librarySearch.setTextColor(android.graphics.Color.WHITE); librarySearch.setHintTextColor(0xffbdb2aa); librarySearch.setText(libraryQuery); panel.addView(librarySearch);
-            HashMap<android.view.View, String> searchNames = new HashMap<>(), searchIds = new HashMap<>();
-            if (games.isEmpty()) panel.addView(label("Your library is empty. Add a games folder or file to begin.", 14));
-            gameCards.clear();
-            android.widget.GridLayout grid = new android.widget.GridLayout(this);
-            int gridWidth = contentPanel.getWidth(); if (gridWidth == 0) gridWidth = Math.max(dp(140), getResources().getDisplayMetrics().widthPixels * 60 / 100);
-            int coverDp = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
-            int cellWidth = dp(coverDp + 26) + dp(6);
-            int available = Math.max(1, gridWidth - contentPanel.getPaddingLeft() - contentPanel.getPaddingRight());
-            int columns = LauncherLayout.columns(available, cellWidth, theme.appearance.get("grid_columns", 0, 0, 5)); grid.setColumnCount(columns); panel.addView(grid);
-            for (ManagedGames.Game game : libraryGames) {
-                if (!GamePackLibrary.shown(libraryFilter, false)) continue;
-                if (libraryFilter == 3 && !libraryRepository.favourite(game.hash)) continue;
-                if (libraryFilter == 4 && libraryRepository.lastPlayed(game.hash) == 0) continue;
-                if (!ContentCatalog.GAMES.equals(libraryRepository.classification(game.hash, ContentCatalog.GAMES))) continue;
-                if (libraryRepository.isExcluded(ContentCatalog.GAMES, game.hash)) continue;
-                LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
-                card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground()); card.setSelected(selectedPackId == null && gameId(game).equals(selectedId));
-                android.widget.ImageView image = new android.widget.ImageView(this); image.setImageDrawable(contentArtwork("game", game, coverName(game))); image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-                int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
-                card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize)));
-                String displayName = overrides.name("game", game.hash, game.wad.getName());
-                searchNames.put(card, displayName); searchIds.put(card, game.hash);
-                TextView name = label((libraryRepository.favourite(game.hash) ? "★ " : "") + displayName, 13); name.setMaxLines(2); name.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(name);
-                card.setContentDescription("Select " + game.wad.getName());
-                card.setOnLongClickListener(v -> { contentMenu("game", game); return true; });
-                card.setOnClickListener(v -> { if (!busy) { selectGame(game); for (android.view.View c : gameCards) c.setSelected(c == card); } });
-                android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 46); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
-            }
-            if (GamePackLibrary.shown(libraryFilter, true)) {
-                ArrayList<GamePackLibrary.Pack> visiblePacks = new ArrayList<>();
-                HashMap<String, TextView> packStatuses = new HashMap<>();
-                java.util.HashSet<String> knownBases = new java.util.HashSet<>();
-                for (ManagedGames.Game game : games) knownBases.add(game.hash);
-                for (ManagedGames.Game game : games) for (GamePackLibrary.Pack pack : libraryRepository.packsIfReady(game.hash)) {
+            for (String base : libraryRepository.packBaseIdsIfReady()) {
+                if (knownBases.contains(base)) continue;
+                for (GamePackLibrary.Pack pack : libraryRepository.packsIfReady(base)) {
                     if (libraryFilter == 3 && !libraryRepository.favourite(pack.id)) continue;
                     if (libraryFilter == 4 && libraryRepository.lastPlayed(pack.id) == 0) continue;
-                    LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
+                    LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(8), dp(8), dp(8), dp(8));
                     card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground());
-                    card.setSelected(gameId(game).equals(selectedId) && pack.id.equals(selectedPackId));
-                    android.widget.ImageView image = new android.widget.ImageView(this);
-                    image.setImageDrawable(packArtwork(game, pack.id));
-                    image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-                    int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
-                    card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize)));
+                    android.widget.ImageView image = new android.widget.ImageView(this); android.graphics.drawable.Drawable custom = overrides.get("pack", pack.id);
+                    image.setImageDrawable(custom != null ? custom : theme.asset("fallback", "icon")); image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                    int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 170);
+                    card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize + 20)));
                     searchNames.put(card, pack.name); searchIds.put(card, pack.id);
-                    TextView name = label((libraryRepository.favourite(pack.id) ? "★ " : "") + pack.name, 13); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(name);
-                    TextView kind = label(pack.supported ? "Game Pack · " + pack.mods.size() + " mods" : "Unsupported pack version", 10); kind.setSingleLine(true); kind.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(kind);
-                    visiblePacks.add(pack); packStatuses.put(pack.base + "." + pack.id, kind);
-                    card.setContentDescription("Select Game Pack " + pack.name);
-                    card.setOnClickListener(v -> { if (!busy) { selectPack(game, pack.id); for (android.view.View c : gameCards) c.setSelected(c == card); } });
-                    card.setOnLongClickListener(v -> { if (!busy) { selectPack(game, pack.id); packActions(game, pack.id); } return true; });
-                    android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 62); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
+                    TextView name = label((libraryRepository.favourite(pack.id) ? "★ " : "") + pack.name, 13); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); name.setPadding(0, dp(6), 0, 0); card.addView(name);
+                    TextView warning = label("Base game unavailable", 11); warning.setTextColor(UnboundTheme.DANGER); card.addView(warning);
+                    card.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(pack.name)
+                        .setMessage("The base game is unavailable. Reconnect or locate it in Content Manager; this pack and its saves are retained.")
+                        .setNegativeButton("Close", null).setPositiveButton("Open Content Manager", (dialog, which) -> showSection(3)).show());
+                    android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 28); cell.height = -2; cell.setMargins(dp(4), dp(4), dp(4), dp(4)); grid.addView(card, cell); gameCards.add(card);
                 }
-                for (String base : libraryRepository.packBaseIdsIfReady()) {
-                    if (knownBases.contains(base)) continue;
-                    for (GamePackLibrary.Pack pack : libraryRepository.packsIfReady(base)) {
-                        if (libraryFilter == 3 && !libraryRepository.favourite(pack.id)) continue;
-                        if (libraryFilter == 4 && libraryRepository.lastPlayed(pack.id) == 0) continue;
-                        LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
-                        card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground());
-                        android.widget.ImageView image = new android.widget.ImageView(this); android.graphics.drawable.Drawable custom = overrides.get("pack", pack.id);
-                        image.setImageDrawable(custom != null ? custom : theme.asset("fallback", "icon")); image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-                        int coverSize = theme.appearance.get("cover_size", theme.dimension("cover_size", 104), 64, 150);
-                        card.addView(image, new LinearLayout.LayoutParams(-1, dp(coverSize)));
-                        searchNames.put(card, pack.name); searchIds.put(card, pack.id);
-                        TextView name = label((libraryRepository.favourite(pack.id) ? "★ " : "") + pack.name, 13); name.setSingleLine(true); name.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(name);
-                        TextView warning = label("Base game unavailable", 10); warning.setSingleLine(true); warning.setEllipsize(android.text.TextUtils.TruncateAt.END); card.addView(warning);
-                        card.setContentDescription("Game Pack " + pack.name + ": base game unavailable");
-                        card.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(pack.name)
-                            .setMessage("The base game is unavailable. Reconnect or locate it in Inventory Management; this pack and its saves are retained.")
-                            .setNegativeButton("Close", null).setPositiveButton("Open inventory", (dialog, which) -> showSection(5)).show());
-                        android.widget.GridLayout.LayoutParams cell = new android.widget.GridLayout.LayoutParams(); cell.width = dp(coverSize + 26); cell.height = dp(coverSize + 62); cell.setMargins(dp(3), dp(3), dp(3), dp(3)); grid.addView(card, cell); gameCards.add(card);
+            }
+            if (!visiblePacks.isEmpty()) background.execute(() -> {
+                ArrayList<ManagedGames.Game> mods = libraryRepository.modInventory();
+                java.util.HashSet<String> availableMods = new java.util.HashSet<>();
+                for (ManagedGames.Game mod : mods) if (mod.available) availableMods.add(modId(mod));
+                runOnUiThread(() -> {
+                    if (isDestroyed() || currentSection != 1 || !grid.isAttachedToWindow()) return;
+                    for (GamePackLibrary.Pack pack : visiblePacks) if (pack.supported && !GamePackLibrary.missingMods(pack, availableMods).isEmpty()) {
+                        TextView statusView = packStatuses.get(pack.base + "." + pack.id);
+                        if (statusView != null) { statusView.setText("Missing mod · needs attention"); statusView.setTextColor(0xffffc36a); }
                     }
-                }
-                if (!visiblePacks.isEmpty()) background.execute(() -> {
-                    ArrayList<ManagedGames.Game> mods = libraryRepository.modInventory();
-                    java.util.HashSet<String> availableMods = new java.util.HashSet<>();
-                    for (ManagedGames.Game mod : mods) if (mod.available) availableMods.add(modId(mod));
-                    runOnUiThread(() -> {
-                        if (isDestroyed() || currentSection != 0 || !grid.isAttachedToWindow()) return;
-                        for (GamePackLibrary.Pack pack : visiblePacks) if (pack.supported && !GamePackLibrary.missingMods(pack, availableMods).isEmpty()) {
-                            TextView status = packStatuses.get(pack.base + "." + pack.id);
-                            if (status != null) { status.setText("Missing mod · needs attention"); status.setContentDescription("Game Pack has missing mods"); }
-                        }
-                    });
                 });
-            }
-            if (libraryFilter == 4) {
-                java.util.Collections.sort(gameCards, (a, b) -> Long.compare(
-                    libraryRepository.lastPlayed(searchIds.get(b)), libraryRepository.lastPlayed(searchIds.get(a))));
-                grid.removeAllViews();
-                for (android.view.View card : gameCards) grid.addView(card);
-            }
-            Runnable filterCards = () -> {
-                String query = librarySearch.getText().toString();
-                for (android.view.View card : gameCards) {
-                    String id = searchIds.get(card);
-                    boolean match = id != null && LibraryMetadata.matches(query, searchNames.get(card), libraryRepository.tags(id));
-                    card.setVisibility(match ? android.view.View.VISIBLE : android.view.View.GONE);
-                }
-            };
-            librarySearch.addTextChangedListener(new android.text.TextWatcher() {
-                public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
-                public void onTextChanged(CharSequence value, int start, int before, int count) { libraryQuery = value.toString(); filterCards.run(); }
-                public void afterTextChanged(android.text.Editable value) { }
             });
-            filterCards.run();
-        } else if (section == 1) {
-            addButton(panel, modImport); Button addModFile = new Button(this); addModFile.setText("Add File"); addModFile.setEnabled(!busy); addModFile.setOnClickListener(v -> selectDocuments(SELECT_MODS)); addButton(panel, addModFile); Button chooseMods = new Button(this); chooseMods.setText("Select mods and load order"); chooseMods.setOnClickListener(v -> selectMods()); addButton(panel, chooseMods); Button reorder = new Button(this); reorder.setText("Change mod order"); reorder.setOnClickListener(v -> reorderMods()); addButton(panel, reorder);
-            EditText search = new EditText(this); search.setSingleLine(true); search.setHint("Search imported mods"); search.setTextColor(android.graphics.Color.WHITE); search.setHintTextColor(0xffbdb2aa); panel.addView(search);
-            LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); panel.addView(list);
-            ArrayList<ManagedGames.Game> mods = new ArrayList<>();
-            Runnable render = () -> { list.removeAllViews(); String query = search.getText().toString().toLowerCase(java.util.Locale.ROOT);
-                for (ManagedGames.Game mod : mods) if (ContentCatalog.MODS.equals(libraryRepository.classification(mod.hash, ContentCatalog.MODS)) && !libraryRepository.isExcluded(ContentCatalog.MODS, mod.hash) && LibraryMetadata.matches(query, overrides.name("mod", mod.hash, mod.wad.getName()), libraryRepository.tags(mod.hash))) {
-                    LinearLayout row = new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                    android.widget.ImageView cover = new android.widget.ImageView(this); cover.setImageDrawable(contentArtwork("mod", mod, modCoverName(mod.wad.getName()))); cover.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); row.addView(cover, new LinearLayout.LayoutParams(dp(72), dp(72)));
-                    row.setFocusable(true); row.setOnLongClickListener(v -> { contentMenu("mod", mod); return true; });
-                    row.addView(label(overrides.name("mod", mod.hash, mod.wad.getName()) + "\n" + (mod.info.size / 1048576) + " MB · Compatibility not verified", 12), new LinearLayout.LayoutParams(0, -2, 1)); list.addView(row);
-                }
-            }; render.run();
-            background.execute(() -> { ArrayList<ManagedGames.Game> found = visibleMods();
-                runOnUiThread(() -> { if (!isDestroyed() && currentSection == 1 && list.isAttachedToWindow()) { mods.clear(); mods.addAll(found); render.run(); } });
-            });
-            search.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence x, int start, int count, int after) {} public void onTextChanged(CharSequence x, int start, int before, int count) { render.run(); } public void afterTextChanged(android.text.Editable x) {} });
         }
-        else if (section == 2) {
+        if (libraryFilter == 4) {
+            java.util.Collections.sort(gameCards, (a, b) -> Long.compare(
+                libraryRepository.lastPlayed(searchIds.get(b)), libraryRepository.lastPlayed(searchIds.get(a))));
+            grid.removeAllViews();
+            for (android.view.View card : gameCards) grid.addView(card);
+        }
+        Runnable filterCards = () -> {
+            String query = librarySearch.getText().toString();
+            for (android.view.View card : gameCards) {
+                String id = searchIds.get(card);
+                boolean match = id != null && LibraryMetadata.matches(query, searchNames.get(card), libraryRepository.tags(id));
+                card.setVisibility(match ? android.view.View.VISIBLE : android.view.View.GONE);
+            }
+        };
+        librarySearch.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            public void onTextChanged(CharSequence value, int start, int before, int count) { libraryQuery = value.toString(); filterCards.run(); }
+            public void afterTextChanged(android.text.Editable value) { }
+        });
+        filterCards.run();
+    }
+
+    private void showPacksScreen(LinearLayout panel) {
+        ManagedGames.Game game = selectedGame();
+        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL);
+        Button chooseBase = UiKit.actionButton(this, theme, "Choose base game", false, v -> {
             ArrayList<ManagedGames.Game> selectableGames = visibleGames();
-            Button baseGame = new Button(this); baseGame.setText("Choose base game"); baseGame.setEnabled(!busy && !selectableGames.isEmpty());
-            baseGame.setOnClickListener(v -> {
-                CharSequence[] names = new CharSequence[selectableGames.size()];
-                for (int i = 0; i < selectableGames.size(); i++) names[i] = overrides.name("game", selectableGames.get(i).hash, selectableGames.get(i).wad.getName());
-                new AlertDialog.Builder(this).setTitle("Choose base game").setItems(names, (dialog, which) -> { selectGame(selectableGames.get(which)); showSection(2); }).setNegativeButton("Cancel", null).show();
-            }); addButton(panel, baseGame);
-            addButton(panel, packButton); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options);
-            ManagedGames.Game game = selectedGame();
-            if (game == null) panel.addView(label("Choose a base game to manage its packs.", 14));
-            else {
-                panel.addView(label("Packs for " + overrides.name("game", game.hash, game.wad.getName()), 14));
-                ArrayList<GamePackLibrary.Pack> packs = libraryRepository.packsIfReady(game.hash);
-                ArrayList<String> ids = new ArrayList<>(); ids.add("");
-                HashMap<String, String> names = new HashMap<>();
-                for (GamePackLibrary.Pack pack : packs) { ids.add(pack.id); names.put(pack.id, pack.name); }
-                for (String id : ids) {
-                    String packName = id.isEmpty() ? "Default" : names.get(id);
-                    Button select = new Button(this); select.setText(packName); addButton(panel, select); select.setSelected(id.equals(currentPack(game)));
-                    select.setOnClickListener(v -> { if (!packStore.select(game.hash, id, false)) return; selectedPackId = id.isEmpty() ? null : id; showGames("Selected pack: " + packName); showSection(2); });
-                    select.setOnLongClickListener(v -> { managePacks(); return true; });
-                }
-                if (!currentPack(game).isEmpty()) {
-                    Button edit = new Button(this); edit.setText("Actions for selected pack");
-                    edit.setOnClickListener(v -> { selectPack(game, currentPack(game)); packActions(game, currentPack(game)); }); addButton(panel, edit);
-                }
-            }
+            CharSequence[] names = new CharSequence[selectableGames.size()];
+            for (int i = 0; i < selectableGames.size(); i++) names[i] = overrides.name("game", selectableGames.get(i).hash, selectableGames.get(i).wad.getName());
+            new AlertDialog.Builder(this).setTitle("Choose base game").setItems(names, (dialog, which) -> { selectGame(selectableGames.get(which)); showSection(2); }).setNegativeButton("Cancel", null).show();
+        });
+        Button newPack = UiKit.actionButton(this, theme, "New pack", true, v -> editPackName(selectedGame(), true, true));
+        Button importPack = UiKit.actionButton(this, theme, "Import manifest", false, v -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try { startActivityForResult(intent, IMPORT_PACK); } catch (Exception e) { showGames("Cannot import manifest: " + message(e)); }
+        });
+        for (Button b : new Button[]{chooseBase, newPack, importPack}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1); lp.setMargins(0,0,dp(8),0); top.addView(b, lp); b.setEnabled(!busy); }
+        newPack.setEnabled(!busy && game != null); chooseBase.setEnabled(!busy && !visibleGames().isEmpty());
+        UiKit.addCard(panel, top, theme, 2);
+
+        if (game == null) { panel.addView(theme.muted("Choose a base game to manage its packs.", 14)); return; }
+        panel.addView(theme.title("Packs for " + overrides.name("game", game.hash, game.wad.getName()), 18));
+        panel.addView(theme.muted("Packs bundle a base game with ordered mods and profile settings.", 13));
+
+        ArrayList<GamePackLibrary.Pack> packs = libraryRepository.packsIfReady(game.hash);
+        // Default profile card
+        packCard(panel, game, null, "Default", "Base game profile · no pack", true);
+        for (GamePackLibrary.Pack pack : packs) {
+            String status = !pack.supported ? "Unsupported pack version" : ("Pack · " + pack.mods.size() + " mod(s)");
+            packCard(panel, game, pack.id, pack.name, status, pack.supported);
         }
-        else if (section == 3) { Button appearance = new Button(this); appearance.setText("Appearance"); appearance.setOnClickListener(v -> showAppearance()); addButton(panel, appearance); addButton(panel, touchSettings); addButton(panel, editLayout); addButton(panel, physicalSettings); Button options = new Button(this); options.setText("Configure"); options.setOnClickListener(v -> showProfileSettings()); addButton(panel, options); Button storage = new Button(this); storage.setText("Storage management"); storage.setOnClickListener(v -> showStorageManagement()); addButton(panel, storage); }
-        else if (section == 4) panel.addView(label("UNBOUND\nPowered by UZDoom", 16));
-        else showInventory(panel);
-        if (status.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup)status.getParent()).removeView(status);
-        status.setTextColor(0xffd9c9b8); status.setTextSize(12); panel.addView(status); addButton(panel, cancel);
+        if (packs.isEmpty()) panel.addView(theme.muted("No packs yet. Create one to save a mod setup.", 13));
+    }
+
+    private void packCard(LinearLayout panel, ManagedGames.Game game, String id, String name, String subtitle, boolean supported) {
+        LinearLayout card = UiKit.sectionCard(this, theme); card.setOrientation(LinearLayout.HORIZONTAL); card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        card.setFocusable(true); card.setClickable(true);
+        boolean selected = id == null ? selectedPackId == null && gameId(game).equals(selectedId) : (id.equals(selectedPackId) && gameId(game).equals(selectedId));
+        if (selected) card.setBackground(theme.rounded(UnboundTheme.CARD_RAISED, UnboundTheme.ACCENT, dp(2), dp(12)));
+        android.widget.ImageView img = new android.widget.ImageView(this);
+        img.setImageDrawable(id == null ? contentArtwork("game", game, coverName(game)) : packArtwork(game, id));
+        img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP); img.setAdjustViewBounds(true);
+        card.addView(img, new LinearLayout.LayoutParams(dp(84), dp(112)));
+        LinearLayout text = new LinearLayout(this); text.setOrientation(LinearLayout.VERTICAL); text.setPadding(dp(12), 0, dp(12), 0);
+        TextView title = theme.title((id != null && libraryRepository.favourite(id) ? "★ " : "") + name, 17); text.addView(title);
+        TextView sub = theme.muted(subtitle, 12); sub.setPadding(0, dp(4), 0, 0); text.addView(sub);
+        if (id != null) {
+            ArrayList<String> missing = new ArrayList<>();
+            // lightweight missing indicator: check against loaded mods when available
+            text.addView(theme.muted("Tap to select. Long-press or use Actions for edit/duplicate/export.", 11));
+        }
+        card.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout actions = new LinearLayout(this); actions.setOrientation(LinearLayout.VERTICAL);
+        Button selectBtn = UiKit.actionButton(this, theme, selected ? "Selected" : "Select", !selected, v -> { if (id == null) { selectGame(game); } else { selectPack(game, id); } showSection(2); });
+        selectBtn.setEnabled(!busy); actions.addView(selectBtn, new LinearLayout.LayoutParams(dp(120), dp(40)));
+        if (id != null) {
+            Button more = UiKit.actionButton(this, theme, "Actions", false, v -> { selectPack(game, id); packActions(game, id); });
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(120), dp(40)); mlp.setMargins(0, dp(8), 0, 0); actions.addView(more, mlp);
+            more.setEnabled(!busy);
+        }
+        card.addView(actions);
+        card.setOnClickListener(v -> { if (busy) return; if (id == null) selectGame(game); else selectPack(game, id); showSection(2); });
+        if (id != null) card.setOnLongClickListener(v -> { if (!busy) { selectPack(game, id); packActions(game, id); } return true; });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(8), 0, 0); panel.addView(card, lp);
+    }
+
+    private void showContentManager(LinearLayout panel) {
+        panel.addView(theme.muted("Manage imported content, folders, missing references, and local storage. Original files are never deleted.", 13));
+        LinearLayout actions = new LinearLayout(this); actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button addFolderBtn = UiKit.actionButton(this, theme, "Add folder", false, v -> { Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE); intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION); try { startActivityForResult(intent, SELECT_FOLDER); } catch (Exception e) { showGames("Cannot open folder picker: " + message(e)); } });
+        Button addFileBtn = UiKit.actionButton(this, theme, "Add file", false, v -> selectDocuments(SELECT_FILES));
+        Button addModBtn = UiKit.actionButton(this, theme, "Add mods", false, v -> selectDocuments(SELECT_MODS));
+        Button rescanBtn = UiKit.actionButton(this, theme, "Rescan all", false, v -> scanFolders(libraryRepository.foldersIfReady()));
+        for (Button b : new Button[]{addFolderBtn, addFileBtn, addModBtn, rescanBtn}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1); lp.setMargins(0,0,dp(8),0); actions.addView(b, lp); b.setEnabled(!busy); }
+        UiKit.addCard(panel, actions, theme, 4);
+
+        LinearLayout actions2 = new LinearLayout(this); actions2.setOrientation(LinearLayout.HORIZONTAL);
+        Button foldersBtn = UiKit.actionButton(this, theme, "Manage folders", false, v -> manageFolders());
+        Button storageBtn = UiKit.actionButton(this, theme, "Storage / duplicates", false, v -> showStorageManagement());
+        Button excludedBtn = UiKit.actionButton(this, theme, "Restore excluded", false, v -> showExcludedContent());
+        Button missingBtn = UiKit.actionButton(this, theme, "Remove missing refs", false, v -> new AlertDialog.Builder(this).setTitle("Remove missing references?")
+            .setMessage("Only unavailable catalogue references will be removed. Original files will never be deleted. Packs that reference them may need content reconnected.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, w) -> updateLibrary(() -> libraryRepository.removeMissingReferences(), "Missing references removed. Original files were retained.")).show());
+        for (Button b : new Button[]{foldersBtn, storageBtn, excludedBtn, missingBtn}) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1); lp.setMargins(0,0,dp(8),0); actions2.addView(b, lp); b.setEnabled(!busy); }
+        UiKit.addCard(panel, actions2, theme, 2);
+
+        showInventory(panel);
+    }
+
+    private void showSettingsScreen(LinearLayout panel) {
+        panel.addView(theme.muted("Global defaults. Game/pack-specific overrides are available from a selected game or pack (Configure / Touch / Controller).", 13));
+
+        addSettingsSection(panel, "Gameplay & profile", "Per-game and per-pack launch options, including vertical aiming.", "Open profile settings", v -> showProfileSettings());
+        addSettingsSection(panel, "Touch controls", "Sensitivity, opacity, size, layout, and aiming options for touch play.", "Touch settings", v -> showTouchSettings());
+        addSettingsSection(panel, "Touch layout editor", "Visually position controls, adjust size/opacity, and preview changes.", "Edit touch layout", v -> showTouchLayout());
+        addSettingsSection(panel, "Controller", "Physical controller bindings, presets, and diagnostics.", "Controller settings", v -> { ManagedGames.Game game = selectedGame(); showPhysicalController(game == null ? getPreferences(MODE_PRIVATE) : activeControllerProfile(game)); });
+        addSettingsSection(panel, "Appearance", "Theme scale, artwork size, navigation, and layout density.", "Appearance", v -> showAppearance());
+        addSettingsSection(panel, "Storage", "Local copies, storage use, and cleanup. Original files are kept.", "Storage management", v -> showStorageManagement());
+        addSettingsSection(panel, "Advanced", "Inventory repair and folder management tools.", "Open content manager", v -> showSection(3));
+    }
+
+    private void addSettingsSection(LinearLayout panel, String title, String desc, String action, View.OnClickListener onClick) {
+        LinearLayout card = UiKit.sectionCard(this, theme); card.setOrientation(LinearLayout.HORIZONTAL); card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        LinearLayout text = new LinearLayout(this); text.setOrientation(LinearLayout.VERTICAL);
+        text.addView(theme.title(title, 16)); TextView d = theme.muted(desc, 12); d.setPadding(0, dp(4), 0, 0); text.addView(d);
+        card.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        Button b = UiKit.actionButton(this, theme, action, false, onClick); b.setEnabled(!busy);
+        card.addView(b, new LinearLayout.LayoutParams(-2, dp(42)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, 0, 0, dp(10)); panel.addView(card, lp);
+    }
+
+    private void showAbout(LinearLayout panel) {
+        LinearLayout card = UiKit.sectionCard(this, theme);
+        android.widget.ImageView logo = new android.widget.ImageView(this); logo.setImageDrawable(theme.asset("logo", "branding/logo"));
+        logo.setAdjustViewBounds(true); logo.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+        card.addView(logo, new LinearLayout.LayoutParams(dp(220), dp(72)));
+        TextView t = theme.label("Unbound", 22); t.setPadding(0, dp(12), 0, dp(4)); card.addView(t);
+        card.addView(theme.muted("A modern game launcher for classic games.", 14));
+        card.addView(theme.muted("Powered by UZDoom.", 13));
+        View sep = UiKit.divider(this, theme); card.addView(sep);
+        card.addView(theme.muted("Unbound manages your game files, mods, and packs without taking ownership of your originals. Game content is provided by the user.", 13));
+        panel.addView(card);
     }
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
@@ -490,26 +711,32 @@ public final class LauncherActivity extends Activity {
     }
     private static String message(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
     private void showGames(String text) {
-        status.setText(text); folder.setEnabled(!busy); files.setEnabled(!busy);
-        rescan.setEnabled(!busy && (!libraryRepository.foldersIfReady().isEmpty() ||
+        if (status != null) status.setText(text);
+        if (folder != null) folder.setEnabled(!busy); if (files != null) files.setEnabled(!busy);
+        if (rescan != null) rescan.setEnabled(!busy && (!libraryRepository.foldersIfReady().isEmpty() ||
             !libraryRepository.entriesIfReady(ContentCatalog.GAMES).isEmpty() || !libraryRepository.entriesIfReady(ContentCatalog.MODS).isEmpty()));
-        cancel.setEnabled(busy && !cancelImport.get()); cancel.setVisibility(busy ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (cancel != null) { cancel.setEnabled(busy && !cancelImport.get()); cancel.setVisibility(busy ? android.view.View.VISIBLE : android.view.View.GONE); }
         ManagedGames.Game selected = selectedGame();
-        play.setEnabled(!busy && !libraryLoading && selected != null && selected.available && !selected.info.needsBase);
-        touchSettings.setEnabled(!busy); editLayout.setEnabled(!busy);
-        modImport.setEnabled(!busy); modSelect.setEnabled(!busy && !libraryLoading && !games.isEmpty());
-        packButton.setEnabled(!busy && !libraryLoading && !games.isEmpty()); profileSettings.setEnabled(!busy && !libraryLoading && !games.isEmpty());
+        if (play != null) play.setEnabled(!busy && !libraryLoading && selected != null && selected.available && !selected.info.needsBase);
+        if (touchSettings != null) touchSettings.setEnabled(!busy); if (editLayout != null) editLayout.setEnabled(!busy);
+        if (modImport != null) modImport.setEnabled(!busy); if (modSelect != null) modSelect.setEnabled(!busy && !libraryLoading && !games.isEmpty());
+        if (packButton != null) packButton.setEnabled(!busy && !libraryLoading && !games.isEmpty()); if (profileSettings != null) profileSettings.setEnabled(!busy && !libraryLoading && !games.isEmpty());
         updateLaunchSummary();
     }
     private void updateLaunchSummary() {
         if (launchSummary == null) return;
         ManagedGames.Game game = selectedGame();
-        if (game == null) { launchSummary.setText("No base game selected"); if (detailsArtwork != null) detailsArtwork.setImageDrawable(null); if (packActionsButton != null) packActionsButton.setVisibility(android.view.View.GONE); return; }
+        if (game == null) { launchSummary.setText("No game selected\n\nAdd a folder or file to build your library."); if (detailsArtwork != null) detailsArtwork.setImageDrawable(theme.asset("fallback", "icon")); if (packActionsButton != null) packActionsButton.setVisibility(android.view.View.GONE); return; }
         if (selectedPackId != null && !selectedPackId.equals(currentPack(game))) selectedPackId = null;
-        launchSummary.setText(overrides.name("game", game.hash, game.wad.getName()) + "\nEngine: UZDoom\nProfile: " + currentPackName(game) + "\nActive mods: " + selectedMods(game).size());
+        String name = overrides.name("game", game.hash, game.wad.getName());
+        String pack = currentPackName(game);
+        int modCount = selectedMods(game).size();
+        String statusLine = !game.available ? "Missing / unavailable" : (game.info.needsBase ? "Needs base game data" : "Ready to play");
+        launchSummary.setText(name + "\n" + statusLine + "\nEngine: UZDoom\nProfile: " + pack + "\nActive mods: " + modCount);
         if (detailsArtwork != null) detailsArtwork.setImageDrawable(selectedPackId != null ? packArtwork(game, selectedPackId) : contentArtwork("game", game, coverName(game)));
         if (packActionsButton != null) packActionsButton.setVisibility(selectedPackId == null ? android.view.View.GONE : android.view.View.VISIBLE);
     }
+
     private void refresh(String text) { refresh(text, null, true); }
     private void refresh(String text, Runnable afterRefresh) { refresh(text, afterRefresh, true); }
     private void refreshCatalogue(String text) { refresh(text, null, false); }
@@ -1012,11 +1239,21 @@ public final class LauncherActivity extends Activity {
         panel.addView(slider); return slider;
     }
     private void showTouchSettings() {
-        showTouchSettings(getPreferences(MODE_PRIVATE));
+        ManagedGames.Game game = selectedGame();
+        if (game == null) { showTouchSettings(getPreferences(MODE_PRIVATE), "Global defaults"); return; }
+        String gameName = overrides.name("game", game.hash, game.wad.getName());
+        String[] options = {"Global defaults", "This game/pack (" + gameName + ")"};
+        new AlertDialog.Builder(this).setTitle("Touch controls").setItems(options, (d, which) -> {
+            if (which == 0) showTouchSettings(getPreferences(MODE_PRIVATE), "Global defaults");
+            else showTouchSettings(getSharedPreferences(assignedControllerProfileName(game, "gameplay"), MODE_PRIVATE), gameName);
+        }).setNegativeButton("Cancel", null).show();
     }
-    private void showTouchSettings(android.content.SharedPreferences prefs) {
+    private void showTouchSettings(android.content.SharedPreferences prefs) { showTouchSettings(prefs, "Touch controls"); }
+    private void showTouchSettings(android.content.SharedPreferences prefs, String profileLabel) {
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         int pad = (int)(16 * getResources().getDisplayMetrics().density); panel.setPadding(pad, 0, pad, 0);
+        TextView scope = theme.muted("Editing: " + profileLabel + ( "Global defaults".equals(profileLabel) ? " (applies to new/default profiles)" : " (per-game/pack override)") , 12);
+        scope.setPadding(0, dp(4), 0, dp(8)); panel.addView(scope);
         SeekBar opacity = settingSlider(panel, "Opacity", 5, 100, prefs.getInt("touch.opacity", 35));
         SeekBar size = settingSlider(panel, "Control size", 50, 200, prefs.getInt("touch.size", 100));
         SeekBar sensitivity = settingSlider(panel, "Aim sensitivity", 5, 400, prefs.getInt("touch.sensitivity", 100));
@@ -1115,9 +1352,17 @@ public final class LauncherActivity extends Activity {
         }
     }
     private void showTouchLayout() {
-        showTouchLayout(getPreferences(MODE_PRIVATE));
+        ManagedGames.Game game = selectedGame();
+        if (game == null) { showTouchLayout(getPreferences(MODE_PRIVATE), "Global defaults"); return; }
+        String gameName = overrides.name("game", game.hash, game.wad.getName());
+        String[] options = {"Global defaults", "This game/pack (" + gameName + ")"};
+        new AlertDialog.Builder(this).setTitle("Edit touch layout").setItems(options, (d, which) -> {
+            if (which == 0) showTouchLayout(getPreferences(MODE_PRIVATE), "Global defaults");
+            else showTouchLayout(getSharedPreferences(assignedControllerProfileName(game, "gameplay"), MODE_PRIVATE), gameName);
+        }).setNegativeButton("Cancel", null).show();
     }
-    private void showTouchLayout(android.content.SharedPreferences prefs) {
+    private void showTouchLayout(android.content.SharedPreferences prefs) { showTouchLayout(prefs, "Touch layout"); }
+    private void showTouchLayout(android.content.SharedPreferences prefs, String profileLabel) {
         TouchLayout[] layouts = {loadTouchLayout(prefs), loadMenuLayout(prefs)};
         layouts[0].globalOpacity = prefs.getInt("touch.opacity",35);
         int[] context = {0};
@@ -1178,7 +1423,9 @@ public final class LauncherActivity extends Activity {
         });
         panel.addView(resetAll);
         ScrollView scroll = new ScrollView(this); scroll.addView(panel);
-        new AlertDialog.Builder(this).setTitle("Drag controls to reposition")
+                TextView profileInfo = theme.muted("Profile: " + profileLabel + "\nDrag controls to reposition. Use sliders for size and opacity. Preview updates live.", 12);
+        profileInfo.setPadding(0, dp(6), 0, dp(6)); panel.addView(profileInfo, 0);
+        new AlertDialog.Builder(this).setTitle("Touch control editor")
             .setView(scroll).setPositiveButton("Save", (dialog, which) -> { layouts[context[0]].globalOpacity=global.getProgress()+5; android.content.SharedPreferences.Editor edit=prefs.edit().putBoolean("touch.configured", true).putInt("touch.skin", skinPrefs.getInt("touch.skin", skinPrefs.getBoolean("touch.configured", false) ? 0 : 1)).putInt("touch.opacity", layouts[0].globalOpacity); saveTouchLayout(edit,layouts[0]); saveMenuLayout(edit,layouts[1]); edit.apply(); })
             .setNegativeButton("Cancel", null).show();
     }
