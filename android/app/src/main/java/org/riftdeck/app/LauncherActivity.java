@@ -226,8 +226,8 @@ public final class LauncherActivity extends Activity {
             int columns = LauncherLayout.columns(available, cellWidth, theme.appearance.get("grid_columns", 0, 0, 5)); grid.setColumnCount(columns); panel.addView(grid);
             for (ManagedGames.Game game : libraryGames) {
                 if (!GamePackLibrary.shown(libraryFilter, false)) continue;
-                if (!ContentCatalog.GAMES.equals(catalog.classification(game.hash, ContentCatalog.GAMES))) continue;
-                if (catalog.isExcluded(ContentCatalog.GAMES, game.hash)) continue;
+                if (!ContentCatalog.GAMES.equals(libraryRepository.classification(game.hash, ContentCatalog.GAMES))) continue;
+                if (libraryRepository.isExcluded(ContentCatalog.GAMES, game.hash)) continue;
                 LinearLayout card = new LinearLayout(this); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(4), dp(4), dp(4), dp(4));
                 card.setFocusable(true); card.setClickable(true); card.setBackground(cardBackground()); card.setSelected(selectedPackId == null && gameId(game).equals(selectedId));
                 android.widget.ImageView image = new android.widget.ImageView(this); image.setImageDrawable(contentArtwork("game", game, coverName(game))); image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
@@ -299,7 +299,7 @@ public final class LauncherActivity extends Activity {
             LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); panel.addView(list);
             ArrayList<ManagedGames.Game> mods = new ArrayList<>();
             Runnable render = () -> { list.removeAllViews(); String query = search.getText().toString().toLowerCase(java.util.Locale.ROOT);
-                for (ManagedGames.Game mod : mods) if (ContentCatalog.MODS.equals(catalog.classification(mod.hash, ContentCatalog.MODS)) && !catalog.isExcluded(ContentCatalog.MODS, mod.hash) && mod.wad.getName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+                for (ManagedGames.Game mod : mods) if (ContentCatalog.MODS.equals(libraryRepository.classification(mod.hash, ContentCatalog.MODS)) && !libraryRepository.isExcluded(ContentCatalog.MODS, mod.hash) && mod.wad.getName().toLowerCase(java.util.Locale.ROOT).contains(query)) {
                     LinearLayout row = new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     android.widget.ImageView cover = new android.widget.ImageView(this); cover.setImageDrawable(contentArtwork("mod", mod, modCoverName(mod.wad.getName()))); cover.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); row.addView(cover, new LinearLayout.LayoutParams(dp(72), dp(72)));
                     row.setFocusable(true); row.setOnLongClickListener(v -> { contentMenu("mod", mod); return true; });
@@ -684,8 +684,8 @@ public final class LauncherActivity extends Activity {
         String query = inventorySearch.getText().toString().toLowerCase(java.util.Locale.ROOT);
         java.util.HashSet<String> shown = new java.util.HashSet<>();
         for (ContentCatalog.Entry entry : entries) {
-            boolean hidden = catalog.isExcluded(entry.category, entry.id);
-            String assigned = catalog.classification(entry.id, entry.category);
+            boolean hidden = libraryRepository.isExcluded(entry.category, entry.id);
+            String assigned = libraryRepository.classification(entry.id, entry.category);
             if (!inventoryMatches(assigned, entry.name, entry.available, hidden, filter, query)) continue;
             String key = entry.fingerprint == null ? entry.id : entry.fingerprint;
             if (!shown.add(assigned + ":" + key)) continue;
@@ -699,8 +699,8 @@ public final class LauncherActivity extends Activity {
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS}) {
             ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? localGames : localMods;
             for (ManagedGames.Game item : local) {
-                boolean hidden = catalog.isExcluded(category, item.hash);
-                String assigned = catalog.classification(item.hash, category);
+                boolean hidden = libraryRepository.isExcluded(category, item.hash);
+                String assigned = libraryRepository.classification(item.hash, category);
                 if (!inventoryMatches(assigned, item.wad.getName(), item.available, hidden, filter, query)) continue;
                 if (!shown.add(assigned + ":" + item.hash)) continue;
                 TextView row = label(classificationLabel(assigned) + " · " + item.wad.getName() + "\nLocal content" + (hidden ? " · excluded" : ""), 13);
@@ -738,7 +738,7 @@ public final class LauncherActivity extends Activity {
     private void chooseClassification(java.util.List<String> ids) {
         new AlertDialog.Builder(this).setTitle("Classify content")
             .setItems(new String[]{"Game", "Mod", "Unclassified"}, (d, which) -> {
-                catalog.classify(ids, new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED}[which]);
+                libraryRepository.classify(ids, new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED}[which]);
                 refresh("Classification updated.");
             }).setNegativeButton("Cancel", null).show();
     }
@@ -751,7 +751,7 @@ public final class LauncherActivity extends Activity {
     }
 
     private void restoreEntry(String category, String id) {
-        catalog.setExcluded(category, id, false);
+        libraryRepository.setExcluded(category, id, false);
         refresh("Entry restored.");
     }
 
@@ -782,7 +782,7 @@ public final class LauncherActivity extends Activity {
             .setMessage("Hide this entry from the inventory? The original file and its references will be retained. You can restore it later." +
                 (packReferences > 0 ? " " + packReferences + " Game Pack(s) reference this content and remain available." : ""))
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (d, w) -> {
-                catalog.setExcluded(category, id, true);
+                libraryRepository.setExcluded(category, id, true);
                 refresh("Entry excluded. Original files and references were retained.");
             }).show();
     }
@@ -791,16 +791,16 @@ public final class LauncherActivity extends Activity {
         ArrayList<ContentCatalog.Entry> excluded = new ArrayList<>();
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED})
             for (ContentCatalog.Entry entry : catalog.entries(category))
-                if (catalog.isExcluded(category, entry.id)) excluded.add(entry);
+                if (libraryRepository.isExcluded(category, entry.id)) excluded.add(entry);
         ArrayList<String> categories = new ArrayList<>(), ids = new ArrayList<>();
         ArrayList<CharSequence> labels = new ArrayList<>();
         for (ContentCatalog.Entry entry : excluded) {
             categories.add(entry.category); ids.add(entry.id);
-            labels.add(classificationLabel(catalog.classification(entry.id, entry.category)) + " · " + entry.name);
+            labels.add(classificationLabel(libraryRepository.classification(entry.id, entry.category)) + " · " + entry.name);
         }
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS}) {
             ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? ManagedGames.list(library()) : ManagedGames.listMods(modLibrary());
-            for (ManagedGames.Game item : local) if (catalog.isExcluded(category, item.hash)) {
+            for (ManagedGames.Game item : local) if (libraryRepository.isExcluded(category, item.hash)) {
                 categories.add(category); ids.add(item.hash);
                 labels.add((ContentCatalog.GAMES.equals(category) ? "Game · " : "Mod · ") + item.wad.getName() + " · local");
             }
@@ -808,7 +808,7 @@ public final class LauncherActivity extends Activity {
         if (labels.isEmpty()) { showGames("No excluded content."); return; }
         new AlertDialog.Builder(this).setTitle("Restore Excluded Content")
             .setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> {
-                catalog.setExcluded(categories.get(which), ids.get(which), false);
+                libraryRepository.setExcluded(categories.get(which), ids.get(which), false);
                 refresh("Entry restored.");
             }).setNegativeButton("Close", null).show();
     }
@@ -818,19 +818,19 @@ public final class LauncherActivity extends Activity {
         ArrayList<CharSequence> labels = new ArrayList<>();
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED}) {
             for (ContentCatalog.Entry entry : catalog.entries(category)) {
-                String assigned = catalog.classification(entry.id, category);
-                if (!inventoryMatches(assigned, entry.name, entry.available, catalog.isExcluded(category, entry.id), filter, query)) continue;
+                String assigned = libraryRepository.classification(entry.id, category);
+                if (!inventoryMatches(assigned, entry.name, entry.available, libraryRepository.isExcluded(category, entry.id), filter, query)) continue;
                 categories.add(category); ids.add(entry.id);
                 labels.add(classificationLabel(assigned) + " · " + entry.name +
-                    (catalog.isExcluded(category, entry.id) ? " · excluded" : ""));
+                    (libraryRepository.isExcluded(category, entry.id) ? " · excluded" : ""));
             }
             if (ContentCatalog.UNCLASSIFIED.equals(category)) continue;
             ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? ManagedGames.list(library()) : ManagedGames.listMods(modLibrary());
             for (ManagedGames.Game item : local) {
-                if (!inventoryMatches(catalog.classification(item.hash, category), item.wad.getName(), item.available, catalog.isExcluded(category, item.hash), filter, query)) continue;
+                if (!inventoryMatches(libraryRepository.classification(item.hash, category), item.wad.getName(), item.available, libraryRepository.isExcluded(category, item.hash), filter, query)) continue;
                 categories.add(category); ids.add(item.hash);
                 labels.add((ContentCatalog.GAMES.equals(category) ? "Game · " : "Mod · ") + item.wad.getName() + " · local" +
-                    (catalog.isExcluded(category, item.hash) ? " · excluded" : ""));
+                    (libraryRepository.isExcluded(category, item.hash) ? " · excluded" : ""));
             }
         }
         if (labels.isEmpty()) { showGames("No inventory entries."); return; }
@@ -848,13 +848,13 @@ public final class LauncherActivity extends Activity {
                 new AlertDialog.Builder(this).setTitle("Selected entries")
                     .setItems(new String[]{"Delete from Inventory", "Restore excluded content", "Change classification"}, (choice, action) -> {
                         if (action == 1) {
-                            catalog.setExcludedBulk(chosenCategories, chosenIds, false);
+                            libraryRepository.setExcludedBulk(chosenCategories, chosenIds, false);
                             refresh("Selected entries restored.");
                         } else if (action == 2) chooseClassification(chosenIds);
                         else new AlertDialog.Builder(this).setTitle("Delete selected entries?")
                             .setMessage("Hide " + chosenIds.size() + " selected entries? Original files, game packs and references are retained.")
                             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (confirm, which) -> {
-                                catalog.setExcludedBulk(chosenCategories, chosenIds, true);
+                                libraryRepository.setExcludedBulk(chosenCategories, chosenIds, true);
                                 refresh("Selected entries excluded.");
                             }).show();
                     }).setNegativeButton("Cancel", null).show();
@@ -1274,8 +1274,8 @@ public final class LauncherActivity extends Activity {
     }
     private ManagedGames.Game selectedGame() {
         for (ManagedGames.Game game : games) if (gameId(game).equals(selectedId)) {
-            if (selectedPackId == null && (catalog.isExcluded(ContentCatalog.GAMES, game.hash) ||
-                !ContentCatalog.GAMES.equals(catalog.classification(game.hash, ContentCatalog.GAMES)))) return null;
+            if (selectedPackId == null && (libraryRepository.isExcluded(ContentCatalog.GAMES, game.hash) ||
+                !ContentCatalog.GAMES.equals(libraryRepository.classification(game.hash, ContentCatalog.GAMES)))) return null;
             return game;
         }
         return null;
@@ -1681,8 +1681,8 @@ public final class LauncherActivity extends Activity {
         for (ManagedGames.Game mod : available) visibleIds.add(modId(mod));
         for (ManagedGames.Game mod : allMods()) if (chosen.contains(modId(mod)) && visibleIds.add(modId(mod))) available.add(mod);
         available.removeIf(mod -> !LibrarySelection.showModCandidate(
-            catalog.isExcluded(ContentCatalog.MODS, mod.hash) ||
-                !ContentCatalog.MODS.equals(catalog.classification(mod.hash, ContentCatalog.MODS)), chosen.contains(modId(mod))));
+            libraryRepository.isExcluded(ContentCatalog.MODS, mod.hash) ||
+                !ContentCatalog.MODS.equals(libraryRepository.classification(mod.hash, ContentCatalog.MODS)), chosen.contains(modId(mod))));
         ArrayList<String> candidateIds = new ArrayList<>();
         ArrayList<CharSequence> candidateLabels = new ArrayList<>();
         java.util.HashSet<String> availableIds = new java.util.HashSet<>();
@@ -1694,7 +1694,7 @@ public final class LauncherActivity extends Activity {
         for (ManagedGames.Game mod : available) {
             String id = modId(mod); int order = chosen.indexOf(id); candidateIds.add(id);
             candidateLabels.add((order >= 0 ? (order + 1) + ". " : "") + mod.wad.getName() +
-                (catalog.isExcluded(ContentCatalog.MODS, mod.hash) || !ContentCatalog.MODS.equals(catalog.classification(mod.hash, ContentCatalog.MODS)) ? " (excluded; already assigned)" : ""));
+                (libraryRepository.isExcluded(ContentCatalog.MODS, mod.hash) || !ContentCatalog.MODS.equals(libraryRepository.classification(mod.hash, ContentCatalog.MODS)) ? " (excluded; already assigned)" : ""));
         }
         CharSequence[] labels = candidateLabels.toArray(new CharSequence[0]); boolean[] checked = new boolean[labels.length];
         for (int i = 0; i < checked.length; i++) checked[i] = chosen.contains(candidateIds.get(i));

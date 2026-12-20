@@ -32,6 +32,13 @@ final class LibraryRepository {
         return result;
     }
     ArrayList<ManagedGames.Game> modInventory() { return inventory(true); }
+    String classification(String id, String fallback) { return catalog.classification(id, fallback); }
+    boolean isExcluded(String category, String id) { return catalog.isExcluded(category, id); }
+    void classify(java.util.List<String> ids, String category) { catalog.classify(ids, category); }
+    void setExcluded(String category, String id, boolean excluded) { catalog.setExcluded(category, id, excluded); }
+    void setExcludedBulk(java.util.List<String> categories, java.util.List<String> ids, boolean excluded) {
+        catalog.setExcludedBulk(categories, ids, excluded);
+    }
     private boolean hidden(String category, String id) {
         return catalog.isExcluded(category, id) || !category.equals(catalog.classification(id, category));
     }
