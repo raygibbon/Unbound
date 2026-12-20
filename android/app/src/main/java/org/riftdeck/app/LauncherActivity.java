@@ -1690,22 +1690,7 @@ public final class LauncherActivity extends Activity {
                 } else if (action == 5 || action == 6) {
                     editPackName(game, action == 6);
                 } else {
-                    try {
-                        if (game.fingerprint == null) throw new IOException("The base game has not been fingerprinted; rescan the inventory");
-                        HashMap<String, ManagedGames.Game> available = new HashMap<>();
-                        for (ManagedGames.Game mod : allMods()) available.put(modId(mod), mod);
-                        ArrayList<String> hashes = new ArrayList<>();
-                        for (String id : selectedMods(game)) {
-                            ManagedGames.Game mod = available.get(id);
-                            if (mod == null) throw new IOException("A selected mod is missing");
-                            if (mod.fingerprint == null) throw new IOException("A selected mod has not been fingerprinted; rescan the inventory");
-                            hashes.add(mod.fingerprint);
-                        }
-                        pendingExport = new PackManifest(currentPackName(game), game.fingerprint, hashes).encode();
-                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "unbound-pack.toml");
-                        startActivityForResult(intent, EXPORT_PACK);
-                    } catch (Exception e) { pendingExport = null; showGames("Cannot export pack: " + message(e)); }
+                    prepareManifestExport(game, currentPackName(game), selectedMods(game));
                 }
             }).setNegativeButton("Cancel", null).show();
     }
@@ -1781,6 +1766,26 @@ public final class LauncherActivity extends Activity {
                     for (ManagedGames.Game game : games) if (selection.base.equals(game.hash)) { selectPack(game, id); break; }
                     if (contentPanel != null) showSection(currentSection);
                 });
+            });
+        });
+    }
+    private void prepareManifestExport(ManagedGames.Game game, String name, ArrayList<String> mods) {
+        if (busy) return;
+        busy = true; showGames("Preparing pack manifest…");
+        background.execute(() -> {
+            String output = null, error = null;
+            try { output = libraryRepository.exportPack(name, game, mods).encode(); }
+            catch (Exception e) { error = message(e); }
+            String manifest = output, failure = error;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                busy = false;
+                if (failure != null) { showGames("Cannot export pack: " + failure); return; }
+                pendingExport = manifest;
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "unbound-pack.toml");
+                try { startActivityForResult(intent, EXPORT_PACK); }
+                catch (Exception e) { pendingExport = null; showGames("Cannot export pack: " + message(e)); }
             });
         });
     }

@@ -10,6 +10,20 @@ final class PackResolution {
     final String base;
     final ArrayList<String> mods;
     private PackResolution(String base, ArrayList<String> mods) { this.base = base; this.mods = mods; }
+    static PackManifest manifest(String name, ManagedGames.Game base, List<String> selected, List<ManagedGames.Game> candidates) throws IOException {
+        if (base.fingerprint == null) throw new IOException("The base game has not been fingerprinted; rescan the inventory");
+        HashMap<String, ManagedGames.Game> byIdentity = new HashMap<>();
+        for (ManagedGames.Game mod : candidates) if (mod.available)
+            byIdentity.putIfAbsent(mod.hash + "/" + mod.wad.getName(), mod);
+        ArrayList<String> fingerprints = new ArrayList<>();
+        for (String identity : selected) {
+            ManagedGames.Game mod = byIdentity.get(identity);
+            if (mod == null) throw new IOException("A selected mod is missing");
+            if (mod.fingerprint == null) throw new IOException("A selected mod has not been fingerprinted; rescan the inventory");
+            fingerprints.add(mod.fingerprint);
+        }
+        return new PackManifest(name, base.fingerprint, fingerprints);
+    }
     static PackResolution resolve(PackManifest manifest, List<ManagedGames.Game> bases, List<ManagedGames.Game> candidates) throws IOException {
         String base = null;
         for (ManagedGames.Game game : bases) {

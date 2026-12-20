@@ -200,6 +200,11 @@ final class LibraryRepository {
         for (ManagedGames.Game item : visible) if (present.add(item.hash)) available.add(item);
         return new Snapshot(available, visible);
     }
+    PackManifest exportPack(String name, ManagedGames.Game base, java.util.List<String> selected) throws java.io.IOException {
+        HashSet<String> preserve = new HashSet<>();
+        for (String id : selected) { int slash = id.indexOf('/'); if (slash > 0) preserve.add(id.substring(0, slash)); }
+        return PackResolution.manifest(name, base, selected, mods(preserve, false));
+    }
     PackResolution resolvePack(PackManifest manifest) throws java.io.IOException {
         return PackResolution.resolve(manifest, games(java.util.Collections.emptySet()).visible,
             mods(java.util.Collections.emptySet(), false));

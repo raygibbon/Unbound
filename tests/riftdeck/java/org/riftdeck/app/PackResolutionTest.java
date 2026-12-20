@@ -17,6 +17,11 @@ public final class PackResolutionTest {
         PackResolution resolved = PackResolution.resolve(manifest, Collections.singletonList(base), Arrays.asList(unavailable, first, second, duplicate));
         if (!resolved.base.equals("provider-base") || !resolved.mods.equals(Arrays.asList("second-id/second.pk3", "first-id/first.pk3")))
             throw new AssertionError("identities or load order changed");
+        PackManifest exported = PackResolution.manifest("Portable", base, resolved.mods, Arrays.asList(first, second));
+        if (!exported.base.equals(baseHash) || !exported.mods.equals(Arrays.asList(secondHash, firstHash)))
+            throw new AssertionError("portable export changed content or order");
+        try { PackResolution.manifest("Portable", base, resolved.mods, Collections.singletonList(first)); throw new AssertionError("missing export mod accepted"); }
+        catch (IOException expected) { }
         try { PackResolution.resolve(manifest, Collections.emptyList(), Arrays.asList(first, second)); throw new AssertionError("missing base accepted"); }
         catch (IOException expected) { }
         try { PackResolution.resolve(manifest, Collections.singletonList(base), Collections.singletonList(first)); throw new AssertionError("missing mod accepted"); }
