@@ -31,7 +31,7 @@ public final class ContentCatalogReconnectTest {
             ManagedGames.Game game = new ManagedGames.Game(new File("DOOM.WAD"), WadInfo.reference(1), "game-id", fingerprint, "content://provider/b", true);
             java.util.ArrayList<ManagedGames.Game> visible = LibrarySelection.visibleGames(Arrays.asList(hidden, game),
                 id -> !ContentCatalog.GAMES.equals(catalog.classification(id, ContentCatalog.UNCLASSIFIED)));
-            assertEquals("game-id", LauncherActivity.deduplicateByFingerprint(visible, java.util.Collections.emptySet()).get(0).hash);
+            assertEquals("game-id", LibrarySelection.deduplicateByFingerprint(visible, java.util.Collections.emptySet()).get(0).hash);
             catalog.classify(Arrays.asList("game-id"), ContentCatalog.MODS);
             assertEquals(ContentCatalog.MODS, catalog.classification("unclassified-id", ContentCatalog.UNCLASSIFIED));
         } finally {

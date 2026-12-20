@@ -53,6 +53,7 @@ public final class LauncherActivity extends Activity {
     private boolean busy;
     private boolean gameStarting;
     private ContentCatalog catalog;
+    private LibraryRepository libraryRepository;
     private android.os.CancellationSignal scanCancel;
     private String pendingExport;
     private String pendingLocateCategory, pendingLocateId, pendingReconnectCategory, pendingReconnectUri;
@@ -62,6 +63,7 @@ public final class LauncherActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         theme = new UnboundTheme(this); overrides = new ArtworkOverrides(this); catalog = new ContentCatalog(this);
+        libraryRepository = new LibraryRepository(catalog, library(), modLibrary(), new File(getFilesDir(), "launch-content"));
         if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
         selectedId = state != null ? state.getString("selected_game") : getPreferences(MODE_PRIVATE).getString("selected_game", null);
         selectedPackId = state != null ? state.getString("selected_pack_tile") : getPreferences(MODE_PRIVATE).getString("selected_pack_tile", null);
@@ -270,8 +272,7 @@ public final class LauncherActivity extends Activity {
                     }
                 }
                 if (!visiblePacks.isEmpty()) new Thread(() -> {
-                    ArrayList<ManagedGames.Game> mods = ManagedGames.listMods(modLibrary());
-                    mods.addAll(ManagedGames.list(library())); mods.addAll(allDocumentReferences());
+                    ArrayList<ManagedGames.Game> mods = libraryRepository.modInventory();
                     java.util.HashSet<String> availableMods = new java.util.HashSet<>();
                     for (ManagedGames.Game mod : mods) if (mod.available) availableMods.add(modId(mod));
                     runOnUiThread(() -> {
@@ -439,55 +440,16 @@ public final class LauncherActivity extends Activity {
         if (packActionsButton != null) packActionsButton.setVisibility(selectedPackId == null ? android.view.View.GONE : android.view.View.VISIBLE);
     }
     private void refresh(String text) {
-        ArrayList<ManagedGames.Game> inventory = ManagedGames.list(library());
-        inventory.addAll(ManagedGames.listMods(modLibrary()));
-        inventory.addAll(allDocumentReferences());
-        java.util.HashSet<String> preserve = new java.util.HashSet<>();
-        preserve.addAll(GamePackLibrary.baseIds(getPreferences(MODE_PRIVATE).getAll()));
+        java.util.HashSet<String> preserve = new java.util.HashSet<>(GamePackLibrary.baseIds(getPreferences(MODE_PRIVATE).getAll()));
         if (selectedId != null) preserve.add(selectedId);
-        ArrayList<ManagedGames.Game> availableInventory = LibrarySelection.availableGames(inventory);
-        libraryGames.clear();
-        libraryGames.addAll(deduplicateByFingerprint(LibrarySelection.visibleGames(availableInventory,
-            id -> catalog.isExcluded(ContentCatalog.GAMES, id) ||
-                !ContentCatalog.GAMES.equals(catalog.classification(id, ContentCatalog.GAMES))), preserve));
-        games.clear(); games.addAll(deduplicateByFingerprint(availableInventory, preserve));
-        java.util.HashSet<String> present = new java.util.HashSet<>();
-        for (ManagedGames.Game game : games) present.add(game.hash);
-        for (ManagedGames.Game game : inventory)
-            if (game.available && preserve.contains(game.hash) && present.add(game.hash)) games.add(game);
-        for (ManagedGames.Game game : libraryGames) if (present.add(game.hash)) games.add(game);
+        LibraryRepository.Snapshot snapshot = libraryRepository.games(preserve);
+        libraryGames.clear(); libraryGames.addAll(snapshot.visible);
+        games.clear(); games.addAll(snapshot.available);
         ArrayList<String> available = new ArrayList<>();
         for (ManagedGames.Game game : (selectedPackId == null ? visibleGames() : games)) available.add(gameId(game));
         selectedId = LibrarySelection.reconcile(selectedId, available);
         showGames(text);
         if (contentPanel != null) showSection(currentSection);
-    }
-    static ArrayList<ManagedGames.Game> deduplicateByFingerprint(
-            ArrayList<ManagedGames.Game> source, java.util.Set<String> preserveIds) {
-        ArrayList<ManagedGames.Game> result = new ArrayList<>();
-        HashMap<String, Integer> byFingerprint = new HashMap<>();
-        for (ManagedGames.Game candidate : source) {
-            if (candidate.fingerprint == null) {
-                result.add(candidate);
-                continue;
-            }
-            Integer index = byFingerprint.get(candidate.fingerprint);
-            if (index == null) {
-                byFingerprint.put(candidate.fingerprint, result.size());
-                result.add(candidate);
-                continue;
-            }
-            ManagedGames.Game prior = result.get(index);
-            boolean candidatePreserved = preserveIds.contains(candidate.hash);
-            boolean priorPreserved = preserveIds.contains(prior.hash);
-            if ((candidatePreserved && !priorPreserved) ||
-                (candidatePreserved == priorPreserved && candidate.available && !prior.available) ||
-                (candidatePreserved == priorPreserved && candidate.available == prior.available &&
-                    candidate.uri == null && prior.uri != null)) {
-                result.set(index, candidate);
-            }
-        }
-        return result;
     }
     private void selectDocuments(int request) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -530,48 +492,20 @@ public final class LauncherActivity extends Activity {
             runOnUiThread(() -> { if (!isDestroyed()) { busy = false; scanCancel = null; refresh(result); } });
         }, "register-documents").start();
     }
-    private ArrayList<ManagedGames.Game> references(String category) {
-        ArrayList<ManagedGames.Game> result = new ArrayList<>();
-        for (String source : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED})
-            for (ContentCatalog.Entry entry : catalog.entries(source))
-                if (category.equals(source) || category.equals(catalog.classification(entry.id, source)))
-                    result.add(localAwareReference(entry, new File(getFilesDir(), "launch-content")));
-        return result;
-    }
-    private ArrayList<ManagedGames.Game> allDocumentReferences() {
-        ArrayList<ManagedGames.Game> result = new ArrayList<>();
-        for (String source : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED})
-            for (ContentCatalog.Entry entry : catalog.entries(source))
-                result.add(localAwareReference(entry, new File(getFilesDir(), "launch-content")));
-        return result;
-    }
     private ArrayList<ManagedGames.Game> visibleGames() {
         return new ArrayList<>(libraryGames);
     }
-    static ManagedGames.Game localAwareReference(ContentCatalog.Entry entry, File root) {
-        return new ManagedGames.Game(new File(entry.name), WadInfo.reference(entry.size),
-            entry.id, entry.fingerprint, entry.uri, entry.available ||
-                PrivateContent.hasLocalCopy(root, entry.name, entry.fingerprint));
-    }
     private ArrayList<ManagedGames.Game> allMods() {
-        ArrayList<ManagedGames.Game> result = ManagedGames.listMods(modLibrary());
-        result.addAll(ManagedGames.list(library()));
-        result.addAll(allDocumentReferences());
         java.util.HashSet<String> preserve = new java.util.HashSet<>();
         ManagedGames.Game game = selectedGame();
         if (game != null) for (String id : selectedMods(game)) {
             int slash = id.indexOf('/');
             if (slash > 0) preserve.add(id.substring(0, slash));
         }
-        return deduplicateByFingerprint(LibrarySelection.availableGames(result), preserve);
+        return libraryRepository.mods(preserve, false);
     }
     private ArrayList<ManagedGames.Game> visibleMods() {
-        ArrayList<ManagedGames.Game> inventory = ManagedGames.listMods(modLibrary());
-        inventory.addAll(ManagedGames.list(library()));
-        inventory.addAll(allDocumentReferences());
-        return deduplicateByFingerprint(LibrarySelection.visibleGames(LibrarySelection.availableGames(inventory),
-            id -> catalog.isExcluded(ContentCatalog.MODS, id) ||
-                !ContentCatalog.MODS.equals(catalog.classification(id, ContentCatalog.MODS))), java.util.Collections.emptySet());
+        return libraryRepository.mods(java.util.Collections.emptySet(), true);
     }
     private void showStorageManagement() {
         if (busy) return;

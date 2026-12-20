@@ -32,6 +32,13 @@ public final class LibrarySelectionTest {
         if (LibrarySelection.showModCandidate(true, false)) throw new AssertionError("excluded mod was offered as a new choice");
         if (!LibrarySelection.showModCandidate(true, true)) throw new AssertionError("assigned excluded mod was lost");
         if (!LibrarySelection.showModCandidate(false, false)) throw new AssertionError("visible mod was not offered");
+        ManagedGames.Game alias = new ManagedGames.Game(new File("doom.wad"), WadInfo.reference(128),
+            "alias", stable, "content://provider/alias", true);
+        java.util.ArrayList<ManagedGames.Game> duplicates = new java.util.ArrayList<>(Arrays.asList(alias, local));
+        if (!LibrarySelection.deduplicateByFingerprint(duplicates, Collections.emptySet()).equals(Collections.singletonList(local)))
+            throw new AssertionError("local copy should win without preserved identity");
+        if (!LibrarySelection.deduplicateByFingerprint(duplicates, Collections.singleton("alias")).equals(Collections.singletonList(alias)))
+            throw new AssertionError("pack identity should be retained");
         System.out.println("PASS: stable library selection");
     }
 }

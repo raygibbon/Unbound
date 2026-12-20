@@ -31,7 +31,7 @@ public final class PrivateContentTest {
             assertEquals(copy, PrivateContent.verifiedCopy(root, "test.pk3", hash, null));
             ContentCatalog.Entry offline = new ContentCatalog.Entry("stable-library-id", MISSING.toString(),
                 null, "test.pk3", ContentCatalog.GAMES, hash, copy.length(), 0, false);
-            ManagedGames.Game reference = LauncherActivity.localAwareReference(offline, root);
+            ManagedGames.Game reference = LibraryRepository.localAwareReference(offline, root);
             assertTrue(reference.available);
             assertEquals("stable-library-id", reference.hash);
             assertEquals(MISSING.toString(), reference.uri);

@@ -19,6 +19,33 @@ final class LibrarySelection {
         return visible;
     }
 
+    static ArrayList<ManagedGames.Game> deduplicateByFingerprint(
+            ArrayList<ManagedGames.Game> source, java.util.Set<String> preserveIds) {
+        ArrayList<ManagedGames.Game> result = new ArrayList<>();
+        java.util.HashMap<String, Integer> byFingerprint = new java.util.HashMap<>();
+        for (ManagedGames.Game candidate : source) {
+            if (candidate.fingerprint == null) {
+                result.add(candidate);
+                continue;
+            }
+            Integer index = byFingerprint.get(candidate.fingerprint);
+            if (index == null) {
+                byFingerprint.put(candidate.fingerprint, result.size());
+                result.add(candidate);
+                continue;
+            }
+            ManagedGames.Game prior = result.get(index);
+            boolean candidatePreserved = preserveIds.contains(candidate.hash);
+            boolean priorPreserved = preserveIds.contains(prior.hash);
+            if ((candidatePreserved && !priorPreserved) ||
+                (candidatePreserved == priorPreserved && candidate.available && !prior.available) ||
+                (candidatePreserved == priorPreserved && candidate.available == prior.available &&
+                    candidate.uri == null && prior.uri != null)) {
+                result.set(index, candidate);
+            }
+        }
+        return result;
+    }
     static boolean showModCandidate(boolean excluded, boolean alreadyAssigned) {
         return !excluded || alreadyAssigned;
     }
