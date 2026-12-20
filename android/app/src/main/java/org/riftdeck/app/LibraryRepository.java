@@ -96,6 +96,13 @@ final class LibraryRepository {
         if (root != null) { report.totalBytes = root.getTotalSpace(); report.usableBytes = root.getUsableSpace(); }
         return report;
     }
+    ArrayList<Uri> folders() { return new ArrayList<>(cache.get().folders); }
+    void removeFolder(Uri folder) { catalog.removeFolder(folder); }
+    void registerFolder(Uri tree, String category, Uri previous) {
+        if (previous == null) catalog.addFolder(tree, category);
+        else catalog.reconnectFolder(previous, tree, category);
+    }
+    int removeMissingReferences() { return catalog.removeMissingReferences(); }
     RegistrationReport registerDocuments(java.util.List<Uri> uris, String category, android.os.CancellationSignal cancellation) {
         RegistrationReport report = new RegistrationReport();
         for (Uri uri : uris) {

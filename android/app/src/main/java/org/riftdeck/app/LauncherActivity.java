@@ -136,7 +136,7 @@ public final class LauncherActivity extends Activity {
         background.execute(() -> {
             ArrayList<Uri> folders = null;
             String failure = null;
-            try { folders = catalog.folders(); } catch (RuntimeException e) { failure = message(e); }
+            try { folders = libraryRepository.folders(); } catch (RuntimeException e) { failure = message(e); }
             final ArrayList<Uri> availableFolders = folders;
             final String problem = failure;
             runOnUiThread(() -> {
@@ -702,7 +702,7 @@ public final class LauncherActivity extends Activity {
                     } else new AlertDialog.Builder(this).setTitle("Remove folder reference?")
                         .setMessage("Remove this folder from the library? Original files will not be deleted. Existing assignments are retained; packs may need their content reconnected.")
                         .setNegativeButton("Cancel", null).setPositiveButton("Remove Reference", (confirm, ignored) -> {
-                            updateLibrary(() -> catalog.removeFolder(folder.uri), "Folder reference removed. Original files were retained.");
+                            updateLibrary(() -> libraryRepository.removeFolder(folder.uri), "Folder reference removed. Original files were retained.");
                         }).show();
                 }).setNegativeButton("Cancel", null).show();
         }).setNegativeButton("Close", null).show();
@@ -732,8 +732,7 @@ public final class LauncherActivity extends Activity {
         background.execute(() -> {
             String error = null;
             try {
-                if (previous == null) catalog.addFolder(tree, category);
-                else catalog.reconnectFolder(previous, tree, category);
+                libraryRepository.registerFolder(tree, category, previous);
             } catch (Exception e) { error = message(e); }
             String failure = error;
             runOnUiThread(() -> {
@@ -760,7 +759,7 @@ public final class LauncherActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Remove missing references?")
                 .setMessage("Only unavailable catalogue references will be removed. Original files will never be deleted. Packs that reference them may need content reconnected.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, w) -> {
-                    updateLibrary(() -> catalog.removeMissingReferences(), "Missing references removed. Original files were retained.");
+                    updateLibrary(() -> libraryRepository.removeMissingReferences(), "Missing references removed. Original files were retained.");
                 }).show());
         addButton(panel, removeMissing);
 
