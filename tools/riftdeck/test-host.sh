@@ -62,8 +62,9 @@ javac -d "$tmp" tests/riftdeck/java-stubs/android/content/SharedPreferences.java
     android/app/src/main/java/org/riftdeck/app/AtomicFiles.java \
     android/app/src/main/java/org/riftdeck/app/EngineLock.java \
     android/app/src/main/java/org/riftdeck/app/PackManifest.java \
+    android/app/src/main/java/org/riftdeck/app/PackResolution.java \
     tests/riftdeck/java/org/riftdeck/app/*.java
-for test in LibraryMetadataTest SnapshotCacheTest BackgroundTasksTest GamePackStoreHostTest EngineResourcesTest LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest ArtworkSizingTest PackConfigSeedTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest TouchSwapStrafeAimTest; do
+for test in PackResolutionTest LibraryMetadataTest SnapshotCacheTest BackgroundTasksTest GamePackStoreHostTest EngineResourcesTest LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest ArtworkSizingTest PackConfigSeedTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest TouchSwapStrafeAimTest; do
     java -Djava.library.path="$tmp" -cp "$tmp" "org.riftdeck.app.$test"
 done
 printf '%s\n' 'PASS: host regression suite'

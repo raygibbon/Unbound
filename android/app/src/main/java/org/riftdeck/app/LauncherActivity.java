@@ -1691,18 +1691,17 @@ public final class LauncherActivity extends Activity {
                     editPackName(game, action == 6);
                 } else {
                     try {
-                        if (game.uri != null) throw new IOException("Export for referenced content is not available yet");
+                        if (game.fingerprint == null) throw new IOException("The base game has not been fingerprinted; rescan the inventory");
                         HashMap<String, ManagedGames.Game> available = new HashMap<>();
                         for (ManagedGames.Game mod : allMods()) available.put(modId(mod), mod);
                         ArrayList<String> hashes = new ArrayList<>();
                         for (String id : selectedMods(game)) {
                             ManagedGames.Game mod = available.get(id);
                             if (mod == null) throw new IOException("A selected mod is missing");
-                            if (mod.uri != null) throw new IOException("Export for referenced content is not available yet");
                             if (mod.fingerprint == null) throw new IOException("A selected mod has not been fingerprinted; rescan the inventory");
                             hashes.add(mod.fingerprint);
                         }
-                        pendingExport = new PackManifest(currentPackName(game), game.hash, hashes).encode();
+                        pendingExport = new PackManifest(currentPackName(game), game.fingerprint, hashes).encode();
                         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "unbound-pack.toml");
                         startActivityForResult(intent, EXPORT_PACK);
@@ -1765,31 +1764,21 @@ public final class LauncherActivity extends Activity {
     private void importManifest(Uri uri) {
         busy = true; showGames("Reading pack manifest…"); cancel.setEnabled(false);
         background.execute(() -> {
-            PackManifest manifest = null; ArrayList<String> ids = new ArrayList<>(); String error = null;
+            PackManifest manifest = null; PackResolution resolved = null; String error = null;
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IOException("Cannot open manifest");
                 manifest = PackManifest.read(in);
-                boolean baseFound = false;
-                for (ManagedGames.Game game : libraryRepository.localGames()) if (game.fingerprint.equals(manifest.base)) { baseFound = true; break; }
-                if (!baseFound) throw new IOException("The required base game is not imported (SHA-256 " + manifest.base + ")");
-                HashMap<String, String> byHash = new HashMap<>();
-                for (ManagedGames.Game mod : allMods()) if (mod.fingerprint != null && !byHash.containsKey(mod.fingerprint))
-                    byHash.put(mod.fingerprint, modId(mod));
-                for (String hash : manifest.mods) {
-                    String id = byHash.get(hash);
-                    if (id == null) throw new IOException("A required mod is not imported (SHA-256 " + hash + ")");
-                    ids.add(id);
-                }
+                resolved = libraryRepository.resolvePack(manifest);
             } catch (Exception e) { error = message(e); }
-            PackManifest result = manifest; String problem = error;
+            PackManifest result = manifest; PackResolution selection = resolved; String problem = error;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 busy = false;
                 if (problem != null) { showGames("Cannot import pack: " + problem); return; }
                 String id = UUID.randomUUID().toString();
-                packStore.importPack(result.base, id, result.name, ids);
+                packStore.importPack(selection.base, id, result.name, selection.mods);
                 refresh("Imported pack: " + result.name, () -> {
-                    for (ManagedGames.Game game : games) if (result.base.equals(game.fingerprint)) { selectGame(game); break; }
+                    for (ManagedGames.Game game : games) if (selection.base.equals(game.hash)) { selectPack(game, id); break; }
                     if (contentPanel != null) showSection(currentSection);
                 });
             });

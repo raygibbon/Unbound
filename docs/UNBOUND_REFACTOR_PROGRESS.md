@@ -40,6 +40,7 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 - Pack launch selection now validates active pack, version and ordered mods against one preference snapshot in GamePackStore; focused tests cover corrupt records and unsupported versions. Android Java compilation passed.
 - ARM64 debug build and APK verifier passed at the library integration checkpoint. The first verifier invocation lacked ANDROID_NDK_HOME; rerunning with the configured NDK passed. Build overlapped source edits, so it does not establish a clean baseline for subsequent changes.
 - Local storage enumeration and pack configuration copying now run on workers. The pack configuration seed host test and Android Java compilation passed; lifecycle interaction has not been exercised on device.
+- Portable pack import resolves fingerprints through available catalogue entries and stores their existing identities in manifest order; export uses verified fingerprints for provider-backed as well as managed content. Focused resolution tests, the host suite and Android Java compilation passed; provider-backed import/export has not been run on Android.
 - Library location lists now load in a single ordered catalogue query rather than one query per entry. An Android test compares the bulk result with the existing per-item resolution order; it compiles but requires Android execution.
 - Managed discovery aborts on interruption or an unreadable existing directory, preventing a failed enumeration from marking previously indexed files unavailable. Focused host tests and Android Java compilation passed.
 - Managed-file discovery now has its own coalesced cache. Metadata and play-history updates rebuild the catalogue snapshot without enumerating or reconciling the managed directories; explicit inventory refresh invalidates discovery. An Android instrumentation test covers the two invalidation paths and compiles, but has not run on Android.
@@ -68,4 +69,4 @@ Last updated: 2026-12-20. This is an incomplete implementation; do not treat the
 
 ## Exact next action
 
-Continue Unbound 0.9 Phase 1: finish unifying catalogue and pack reads, complete catalogue and pack consolidation and dependency handling. Validate schema v9, async refresh and migration on Android when available. Continue U02–U11 and record tests and commits as work proceeds.
+Continue Unbound 0.9 Phase 1: finish unifying catalogue and pack reads, complete catalogue and pack persistence consolidation and dependency handling. Validate schema v9, async refresh and migration on Android when available. Continue U02–U11 and record tests and commits as work proceeds.

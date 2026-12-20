@@ -200,6 +200,10 @@ final class LibraryRepository {
         for (ManagedGames.Game item : visible) if (present.add(item.hash)) available.add(item);
         return new Snapshot(available, visible);
     }
+    PackResolution resolvePack(PackManifest manifest) throws java.io.IOException {
+        return PackResolution.resolve(manifest, games(java.util.Collections.emptySet()).visible,
+            mods(java.util.Collections.emptySet(), false));
+    }
     ArrayList<ManagedGames.Game> mods(Set<String> preserve, boolean visibleOnly) {
         return mods(cache.get(), preserve, visibleOnly);
     }
