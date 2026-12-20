@@ -329,7 +329,7 @@ public final class LauncherActivity extends Activity {
                 for (String id : packs) {
                     String packName = id.isEmpty() ? "Default" : prefs.getString("pack.name." + game.hash + "." + id, "Unnamed pack");
                     Button select = new Button(this); select.setText(packName); addButton(panel, select); select.setSelected(id.equals(currentPack(game)));
-                    select.setOnClickListener(v -> { prefs.edit().putString("pack.current." + game.hash, id).putString("selected_pack_tile", id.isEmpty() ? null : id).apply(); selectedPackId = id.isEmpty() ? null : id; showGames("Selected pack: " + packName); showSection(2); });
+                    select.setOnClickListener(v -> { if (!packStore.select(game.hash, id, false)) return; selectedPackId = id.isEmpty() ? null : id; showGames("Selected pack: " + packName); showSection(2); });
                     select.setOnLongClickListener(v -> { managePacks(); return true; });
                 }
                 if (!currentPack(game).isEmpty()) {
@@ -1188,9 +1188,8 @@ public final class LauncherActivity extends Activity {
         play.setEnabled(!busy && game.available && !game.info.needsBase); updateLaunchSummary();
     }
     private void selectPack(ManagedGames.Game game, String id) {
-        if (!GamePackLibrary.validId(id) || !ModSelection.decode(getPreferences(MODE_PRIVATE).getString("pack.ids." + game.hash, "")).contains(id)) return;
+        if (!packStore.select(game.hash, id, true)) return;
         selectedId = gameId(game); selectedPackId = id;
-        getPreferences(MODE_PRIVATE).edit().putString("selected_game", selectedId).putString("selected_pack_tile", id).putString("pack.current." + game.hash, id).apply();
         showGames("Selected Game Pack: " + currentPackName(game));
     }
     private void packActions(ManagedGames.Game game, String id) {
@@ -1238,7 +1237,7 @@ public final class LauncherActivity extends Activity {
             .setPositiveButton("Save", (dialog, which) -> {
                 String value = input.getText().toString().trim();
                 if (value.length() > 500) { showGames("Description must be at most 500 characters."); return; }
-                prefs.edit().putString(key, value).putLong("pack.modified." + game.hash + "." + id, System.currentTimeMillis()).apply();
+                packStore.saveDescription(game.hash, id, value, System.currentTimeMillis());
                 updateLaunchSummary();
             }).show();
     }
@@ -1254,11 +1253,11 @@ public final class LauncherActivity extends Activity {
                     CharSequence[] names = new CharSequence[games.size()];
                     for (int i = 0; i < games.size(); i++) names[i] = games.get(i).wad.getName();
                     new AlertDialog.Builder(this).setTitle("Bundled game artwork").setItems(names, (pick, index) -> {
-                        getPreferences(MODE_PRIVATE).edit().putString("pack.artwork." + id, "bundled:" + coverName(games.get(index))).apply();
+                        packStore.setArtwork(id, "bundled:" + coverName(games.get(index)));
                         updateLaunchSummary(); showSection(currentSection);
                     }).setNegativeButton("Cancel", null).show();
                 } else {
-                    getPreferences(MODE_PRIVATE).edit().putString("pack.artwork." + id, "default").apply();
+                    packStore.setArtwork(id, "default");
                     updateLaunchSummary(); showSection(currentSection);
                 }
             }).setNegativeButton("Cancel", null).show();
@@ -1517,7 +1516,7 @@ public final class LauncherActivity extends Activity {
                     for (int i = 0; i < ids.size(); i++) names[i + 1] = prefs.getString("pack.name." + game.hash + "." + ids.get(i), "Unnamed pack");
                     new AlertDialog.Builder(this).setTitle("Choose pack").setItems(names, (pick, which) -> {
                         String selectedPack = which == 0 ? "" : ids.get(which - 1);
-                        prefs.edit().putString("pack.current." + game.hash, selectedPack).putString("selected_pack_tile", selectedPack.isEmpty() ? null : selectedPack).apply();
+                        if (!packStore.select(game.hash, selectedPack, false)) return;
                         selectedPackId = selectedPack.isEmpty() ? null : selectedPack;
                         showGames("Selected pack: " + names[which]);
                     }).setNegativeButton("Cancel", null).show();
@@ -1844,7 +1843,7 @@ public final class LauncherActivity extends Activity {
             if (result == RESULT_OK && data != null && data.getData() != null && kind != null && hash != null) {
                 Uri uri = data.getData(); busy = true; showGames("Importing artwork…");
                 background.execute(() -> { String error = null; try { overrides.importImage(kind, hash, uri); } catch (Exception e) { error = message(e); }
-                    String problem = error; runOnUiThread(() -> { if (!isDestroyed()) { if (problem == null && "pack".equals(kind)) getPreferences(MODE_PRIVATE).edit().putString("pack.artwork." + hash, "custom").apply(); busy = false; showGames(problem == null ? "Artwork saved." : "Cannot import artwork: " + problem); showSection(currentSection); } });
+                    String problem = error; runOnUiThread(() -> { if (!isDestroyed()) { if (problem == null && "pack".equals(kind)) packStore.setArtwork(hash, "custom"); busy = false; showGames(problem == null ? "Artwork saved." : "Cannot import artwork: " + problem); showSection(currentSection); } });
                 });
             }
             return;

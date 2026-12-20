@@ -38,6 +38,20 @@ final class GamePackStore {
             .putString("pack.current." + base, id).putString("selected_pack_tile", id)
             .putLong("pack.created." + base + "." + id, now).putLong("pack.modified." + base + "." + id, now).apply();
     }
+    boolean select(String base, String id, boolean selectGame) {
+        if (id == null || (!id.isEmpty() && (!GamePackLibrary.validId(id) ||
+                !ModSelection.decode(prefs.getString("pack.ids." + base, "")).contains(id)))) return false;
+        SharedPreferences.Editor edit = prefs.edit().putString("pack.current." + base, id)
+            .putString("selected_pack_tile", id.isEmpty() ? null : id);
+        if (selectGame) edit.putString("selected_game", base);
+        edit.apply();
+        return true;
+    }
+    void saveDescription(String base, String id, String description, long now) {
+        prefs.edit().putString("pack.description." + base + "." + id, description)
+            .putLong("pack.modified." + base + "." + id, now).apply();
+    }
+    void setArtwork(String id, String value) { prefs.edit().putString("pack.artwork." + id, value).apply(); }
     void importPack(String base, String id, String name, List<String> mods) {
         if (!GamePackLibrary.validId(id)) throw new IllegalArgumentException("Invalid pack identity");
         ArrayList<String> ids = ModSelection.decode(prefs.getString("pack.ids." + base, ""));

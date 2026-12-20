@@ -40,6 +40,8 @@ public final class GamePackStoreHostTest {
         if (!"0.3".equals(profiles.arguments(base, copy)[1])) throw new AssertionError("profile copied");
         store.remove(base, copy);
         if (!store.mods(base, first).equals(Arrays.asList("b/second.pk3", "a/first.wad"))) throw new AssertionError("original modified");
+        if (!store.select(base, first, true) || !base.equals(prefs.getString("selected_game", ""))) throw new AssertionError("selection");
+        if (store.select(base, copy, true)) throw new AssertionError("missing pack selected");
         store.importPack(base, copy, "Imported", Arrays.asList("x/mod.pk3"));
         if (!copy.equals(store.current(base)) || !store.mods(base, copy).equals(Arrays.asList("x/mod.pk3"))) throw new AssertionError("import");
         System.out.println("PASS: pack and profile persistence and ordered duplication");
