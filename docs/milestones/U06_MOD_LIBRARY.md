@@ -2,32 +2,30 @@
 
 Status: IN PROGRESS (not complete)
 
-## 2026-12-20 — UI direction correction (latest)
+## 2026-12-20 — Launcher layout correction (latest)
 
 ### Implemented
-- Restored original Unbound visual identity (Classic Inferno): stone background, hellscape header, metal-framed panels/buttons, original palette/textures/branding (`UnboundTheme` restored to original aesthetic; new helpers kept for compatibility).
-- Simplified launcher to two primary areas: **Library** and **Settings** (removed separate top-level Home/Packs/Content/About nav).
-- App opens directly into Library.
-- Unified Library: games and saved game packs shown together as launchable artwork cards; filters All/Games/Game Packs/Favourites/Recently Played; search by name/tag; clear selected state; prominent Play action; no import/folder/scan clutter; no individual mods as launchable entries.
-- Settings structured into focused categories: Content management, Game pack builder, Gameplay & engine, Controls, Appearance, Advanced (with sub-screens/back navigation).
-- Content management moved into Settings (import games/mods, folders, rescan, missing refs, storage/duplicates, inventory).
-- Game pack builder accessible from Settings; uses existing pack create/edit/duplicate/import/export/delete flows and preserves pack IDs/saves/config.
-- Touch controls/layout editor and controller settings accessible from Settings; touch editor supports profile selection (global or selected game/pack) and live preview.
-- Regression fixes: synchronized Play button enabled state across all Play buttons (`playButtons` list); narrow-screen compact action bar keeps Play/Mods/Configure accessible when details panel is hidden; replaced stale numeric section navigation with named screen constants and clamped section handling; updated missing-base pack navigation to Settings.
-- Preserved existing Java/UZDoom integration, repositories/stores, pack IDs/saves/config, and app identity.
+- Preserved Classic Inferno theme/assets (logo/hellscape header, metal frames, textures, green Play button, original colours/fonts, appearance options).
+- Rebuilt launcher layout: library is default full-width screen; removed permanent left nav sidebar and permanent right details panel; Settings moved to top-right header button; header height reduced; no redundant headings/instructional clutter.
+- Unified library grid shows games and saved packs together with filters (All/Games/Game Packs/Favourites/Recently Played) and name/tag search.
+- Fixed card rendering: fixed card cell dimensions, consistent artwork proportions, selection indicated by themed border/highlight (no stretched red texture fill), no layout shift on selection, friendly display names instead of raw filenames.
+- Compact bottom action bar: selected name/status, favourite toggle, contextual Options, prominent green Play. No duplicated artwork; per-item actions moved to contextual menu.
+- Settings opened as dedicated full-width screen with back navigation and focused categories (content management, game pack builder, gameplay/engine, controls, appearance, advanced/storage/diagnostics/about).
+- Regression fixes retained: synchronized Play button states, narrow action access, named screen constants, missing-base navigation to Settings.
 
 ### Validation (automated)
 - `sh tools/riftdeck/test-host.sh` — PASS (exit 0).
 - `sh tools/riftdeck/build-android.sh` — PASS (exit 0), debug APK built.
-- `sh tools/riftdeck/verify-android.sh` — PASS (exit 0); signature/ARM64/libs/resources/source marker verified. NOT RUN: dynamic library loading, touch behavior, device execution.
+- `sh tools/riftdeck/verify-android.sh` — PASS (exit 0). NOT RUN: dynamic library loading, touch behavior, device execution.
 
-### Still required for U06 completion
-- Dedicated pack-builder screen workflow with explicit steps (base game -> mods -> drag-and-drop/order controls -> dependency/compatibility validation -> pack settings -> name/artwork/tags -> save) as a single focused flow (current flow uses existing dialogs).
-- Drag-and-drop mod ordering UI (controller-compatible ordering exists via existing reorder flow; DnD not implemented).
-- Richer dependency/compatibility validation UI for packs/mods.
-- In-game overlay simplification/verification (native overlay/engine menus remain; no custom Java pause overlay added).
-- Optional list view toggle and explicit sort controls in library.
-- Full controller-focus audit and portrait/narrow-screen polish on device.
+### Still required (U06 not complete)
+- Dedicated single-flow game pack builder screen (base game → mods → drag-and-drop/order → compatibility/dependency validation → pack settings → name/artwork/tags → save).
+- Drag-and-drop mod ordering UI; richer dependency/compatibility validation.
+- Optional list view toggle and explicit sort controls.
+- Complete touch layout editor polish and controller focus audit across all screens.
+- Simplify/verify in-game overlay (native engine overlay remains; no fake Java pause menu).
+- Remove obsolete dead screen code paths; further decompose LauncherActivity.
+- Regression tests for card dimensions/layout/navigation/pack workflows.
 - Physical-device testing NOT RUN (deferred).
 
-No destructive migration. Existing saves/settings/packs preserved.
+No destructive migration; existing saves/packs/settings/content IDs preserved.

@@ -97,9 +97,9 @@ final class UnboundTheme {
     }
     Drawable cardBackground() {
         StateListDrawable state = new StateListDrawable();
-        state.addState(new int[]{android.R.attr.state_focused}, framed(outline(0xff6c1c13, config.color("focus", 0xffffb75a), 3), 8));
-        state.addState(new int[]{android.R.attr.state_selected}, textured("button_selected", "textures/red", 0xff6c1c13, 8));
-        state.addState(new int[]{android.R.attr.state_pressed}, textured("button_selected", "textures/red", 0xff6c1c13, 8));
+        state.addState(new int[]{android.R.attr.state_focused}, framed(outline(config.color("card", 0xff241e1b), config.color("focus", 0xffffb75a), 3), 8));
+        state.addState(new int[]{android.R.attr.state_pressed}, framed(outline(0xff3a2a24, config.color("focus", 0xffffb75a), 2), 8));
+        state.addState(new int[]{android.R.attr.state_selected}, framed(outline(config.color("card", 0xff241e1b), config.color("focus", 0xffffb75a), 3), 8));
         state.addState(new int[]{}, framed(new ColorDrawable(config.color("card", 0xff241e1b)), 8)); return state;
     }
     Drawable navItemBackground() {
