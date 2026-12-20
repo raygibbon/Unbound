@@ -1903,24 +1903,11 @@ public final class LauncherActivity extends Activity {
             showGames("This WAD appears to be a mod and needs a base game. Import it as a mod and select a base game.");
             return;
         }
-        java.util.Map<String, ?> launchPrefs = getPreferences(MODE_PRIVATE).getAll();
-        Object active = launchPrefs.get("pack.current." + game.hash);
-        Object ids = launchPrefs.get("pack.ids." + game.hash);
-        if (!GamePackLibrary.validSelection(active, ids)) {
-            showGames("The selected Game Pack record is invalid or unavailable; its data has been retained and the game was not started.");
-            return;
-        }
-        String packId = currentPack(game);
-        Object storedMods = launchPrefs.get(modPreference(game));
-        if (!GamePackLibrary.validMods(storedMods)) {
-            showGames("The saved mod selection is invalid; it has been retained and the game was not started.");
-            return;
-        }
-        ArrayList<String> requestedMods = selectedMods(game);
-        if (!packId.isEmpty() && !GamePackLibrary.supportedVersion(launchPrefs.get("pack.version." + game.hash + "." + packId))) {
-            showGames("This Game Pack uses an unsupported or invalid version; its data has been retained.");
-            return;
-        }
+        GamePackStore.LaunchSelection selection;
+        try { selection = packStore.launchSelection(game.hash); }
+        catch (IllegalStateException e) { showGames(message(e)); return; }
+        String packId = selection.packId;
+        ArrayList<String> requestedMods = selection.mods;
         String[] touchOptions; String touchProfileName, menuProfileName, physicalProfileName;
         try {
             touchOptions = touchArguments(game);

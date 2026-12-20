@@ -48,6 +48,18 @@ public final class GamePackStoreHostTest {
         if (store.select(base, copy, true)) throw new AssertionError("missing pack selected");
         store.importPack(base, copy, "Imported", Arrays.asList("x/mod.pk3"));
         if (!copy.equals(store.current(base)) || !store.mods(base, copy).equals(Arrays.asList("x/mod.pk3"))) throw new AssertionError("import");
+        GamePackStore.LaunchSelection launch = store.launchSelection(base);
+        if (!launch.packId.equals(copy) || !launch.mods.equals(Arrays.asList("x/mod.pk3"))) throw new AssertionError("launch snapshot");
+        prefs.values.put("pack.version." + base + "." + copy, 99);
+        try { store.launchSelection(base); throw new AssertionError("unsupported pack launched"); }
+        catch (IllegalStateException expected) { }
+        prefs.values.put("pack.version." + base + "." + copy, 1);
+        prefs.values.put(GamePackStore.modKey(base, copy), 7);
+        try { store.launchSelection(base); throw new AssertionError("corrupt mods launched"); }
+        catch (IllegalStateException expected) { }
+        prefs.values.put("pack.current." + base, "invalid");
+        try { store.launchSelection(base); throw new AssertionError("invalid selection launched"); }
+        catch (IllegalStateException expected) { }
         System.out.println("PASS: pack and profile persistence and ordered duplication");
     }
 }

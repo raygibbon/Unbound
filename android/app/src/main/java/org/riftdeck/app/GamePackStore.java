@@ -9,6 +9,25 @@ final class GamePackStore {
     private final SharedPreferences prefs;
     GamePackStore(SharedPreferences prefs) { this.prefs = prefs; }
     java.util.Map<String, ?> snapshot() { return prefs.getAll(); }
+    static final class LaunchSelection {
+        final String packId;
+        final ArrayList<String> mods;
+        LaunchSelection(String packId, ArrayList<String> mods) { this.packId = packId; this.mods = mods; }
+    }
+    /** Reads and validates one consistent preference snapshot before launch. */
+    LaunchSelection launchSelection(String base) {
+        java.util.Map<String, ?> values = snapshot();
+        Object active = values.get("pack.current." + base), ids = values.get("pack.ids." + base);
+        if (!GamePackLibrary.validSelection(active, ids))
+            throw new IllegalStateException("The selected Game Pack record is invalid or unavailable; its data has been retained and the game was not started.");
+        String id = active == null ? "" : (String) active;
+        Object mods = values.get(modKey(base, id));
+        if (!GamePackLibrary.validMods(mods))
+            throw new IllegalStateException("The saved mod selection is invalid; it has been retained and the game was not started.");
+        if (!id.isEmpty() && !GamePackLibrary.supportedVersion(values.get("pack.version." + base + "." + id)))
+            throw new IllegalStateException("This Game Pack uses an unsupported or invalid version; its data has been retained.");
+        return new LaunchSelection(id, ModSelection.decode((String) mods));
+    }
     String current(String base) {
         try {
             String id = prefs.getString("pack.current." + base, "");
