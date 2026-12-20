@@ -58,7 +58,7 @@ public final class LauncherActivity extends Activity {
     private ControllerConfigStore controllerConfig;
     private ProfileConfigStore profileConfig;
     private EnginePreparation enginePreparation;
-    private final java.util.concurrent.ExecutorService background = java.util.concurrent.Executors.newFixedThreadPool(3);
+    private final BackgroundTasks background = new BackgroundTasks();
     private android.os.CancellationSignal scanCancel;
     private String pendingExport;
     private String pendingLocateCategory, pendingLocateId, pendingReconnectCategory, pendingReconnectUri;
@@ -1834,7 +1834,7 @@ public final class LauncherActivity extends Activity {
     @Override protected void onDestroy() {
         cancelImport.set(true);
         if (scanCancel != null) scanCancel.cancel();
-        background.shutdownNow();
+        background.close();
         super.onDestroy();
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
