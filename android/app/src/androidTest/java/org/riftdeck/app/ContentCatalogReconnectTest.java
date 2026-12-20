@@ -125,11 +125,17 @@ public final class ContentCatalogReconnectTest {
             catalog.setExcluded(ContentCatalog.GAMES, "game-id", true);
             assertTrue(catalog.isExcluded(ContentCatalog.MODS, "mod-id"));
             assertTrue(catalog.isExcluded(ContentCatalog.GAMES, fingerprint));
+            ContentCatalog.InventoryFlags flags = catalog.inventoryFlags();
+            assertTrue(flags.isExcluded("game-id"));
+            assertTrue(flags.isExcluded("mod-id"));
+            assertTrue(flags.isExcluded(fingerprint));
+            assertFalse(flags.isExcluded("unrelated"));
             catalog.setExcluded(ContentCatalog.MODS, "mod-id", false);
             assertFalse(catalog.isExcluded(ContentCatalog.GAMES, "game-id"));
             assertEquals(2, count(db, "canonical"));
             catalog.classify(Arrays.asList("game-id"), ContentCatalog.UNCLASSIFIED);
             assertEquals(ContentCatalog.UNCLASSIFIED, catalog.classification("mod-id", ContentCatalog.MODS));
+            assertEquals(ContentCatalog.UNCLASSIFIED, catalog.inventoryFlags().classifications.get("mod-id"));
             Uri first = Uri.parse("content://provider/tree/first");
             Uri second = Uri.parse("content://provider/tree/second");
             catalog.addFolder(first, ContentCatalog.GAMES);

@@ -73,13 +73,12 @@ final class LibraryRepository {
             locationLists.put(category + ":" + entry.id, found);
             locations.put(category + ":" + entry.id, found.size());
         }
-        HashMap<String, String> classifications = new HashMap<>();
+        ContentCatalog.InventoryFlags flags = catalog.inventoryFlags();
+        HashMap<String, String> classifications = flags.classifications;
         HashSet<String> excluded = new HashSet<>();
         ArrayList<ManagedGames.Game> all = new ArrayList<>(localGames); all.addAll(localMods); all.addAll(documents);
         for (ManagedGames.Game game : all) {
-            if (classifications.containsKey(game.hash)) continue;
-            classifications.put(game.hash, catalog.classification(game.hash, null));
-            for (String category : categories) if (catalog.isExcluded(category, game.hash)) excluded.add(category + ":" + game.hash);
+            if (flags.isExcluded(game.hash)) for (String category : categories) excluded.add(category + ":" + game.hash);
         }
         return new Inventory(localGames, localMods, documents, entries, catalog.folders(), classifications, excluded, locations, catalog.userMetadata(), catalog.folderDetails(), locationLists);
     }

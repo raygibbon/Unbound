@@ -345,6 +345,36 @@ final class ContentCatalog extends SQLiteOpenHelper {
     private static void createClassifications(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE inventory_classifications (canonical_id TEXT PRIMARY KEY, category TEXT NOT NULL)");
     }
+    /** Loads classification and exclusion indexes in bulk for a consistent library snapshot. */
+    static final class InventoryFlags {
+        final java.util.HashMap<String, String> classifications = new java.util.HashMap<>();
+        final java.util.HashMap<String, String> fingerprints = new java.util.HashMap<>();
+        final java.util.HashSet<String> excluded = new java.util.HashSet<>();
+        boolean isExcluded(String id) {
+            String fingerprint = fingerprints.get(id);
+            return excluded.contains(fingerprint == null ? id : fingerprint);
+        }
+    }
+    InventoryFlags inventoryFlags() {
+        InventoryFlags flags = new InventoryFlags(); SQLiteDatabase db = getReadableDatabase();
+        db.beginTransaction();
+        try {
+            try (Cursor c = db.rawQuery("SELECT id,category,sha256 FROM canonical", null)) {
+                while (c.moveToNext()) {
+                    flags.classifications.put(c.getString(0), c.getString(1));
+                    if (!c.isNull(2)) flags.fingerprints.put(c.getString(0), c.getString(2));
+                }
+            }
+            try (Cursor c = db.rawQuery("SELECT canonical_id,category FROM inventory_classifications", null)) {
+                while (c.moveToNext()) flags.classifications.put(c.getString(0), c.getString(1));
+            }
+            try (Cursor c = db.rawQuery("SELECT COALESCE(k.sha256,e.canonical_id) FROM inventory_exclusions e LEFT JOIN canonical k ON k.id=e.canonical_id", null)) {
+                while (c.moveToNext()) flags.excluded.add(c.getString(0));
+            }
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+        return flags;
+    }
     String classification(String id, String fallback) {
         String value = scalar(getReadableDatabase(), "SELECT category FROM inventory_classifications WHERE canonical_id=?", new String[]{id});
         if (value == null) value = scalar(getReadableDatabase(), "SELECT category FROM canonical WHERE id=?", new String[]{id});
