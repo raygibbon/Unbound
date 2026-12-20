@@ -23,7 +23,18 @@ public final class ContentCatalogMigrationTest {
         ContentCatalog catalog = new ContentCatalog(context, databaseName);
         try {
             SQLiteDatabase migrated = catalog.getReadableDatabase();
-            assertEquals(7, migrated.getVersion());
+            assertEquals(8, migrated.getVersion());
+            assertEquals(0, count(migrated, "managed_files"));
+            String managedId = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+            File managedRoot = new File(context.getFilesDir(), "migration-fixture");
+            ManagedGames.Game managed = new ManagedGames.Game(new File(new File(managedRoot, managedId), "local.wad"), WadInfo.stored("Fixture", 12, false), managedId);
+            catalog.reconcileManaged(java.util.Collections.singletonList(managed), java.util.Collections.emptyList());
+            assertEquals(managedId, catalog.managedFiles(ContentCatalog.GAMES, managedRoot).get(0).hash);
+            assertEquals("local.wad", catalog.managedFiles(ContentCatalog.GAMES, managedRoot).get(0).wad.getName());
+            catalog.reconcileManaged(java.util.Collections.emptyList(), java.util.Collections.emptyList());
+            assertTrue(catalog.managedFiles(ContentCatalog.GAMES, managedRoot).isEmpty());
+            assertEquals(1, count(migrated, "managed_files"));
+            assertEquals(0, scalarInt(migrated, "SELECT available FROM managed_files"));
             assertEquals(1, count(migrated, "folders"));
             assertEquals(1, count(migrated, "content"));
             assertEquals(1, count(migrated, "individual"));
@@ -53,6 +64,41 @@ public final class ContentCatalogMigrationTest {
             delete(new File(databaseFile.getPath() + "-shm"));
             delete(backupFile);
             delete(new File(backupFile.getPath() + "-journal"));
+        }
+    }
+
+    @Test public void v7UpgradePreservesClassificationAndCreatesBackup() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "content-catalog-v7-" + UUID.randomUUID() + ".db";
+        File file = context.getDatabasePath(name);
+        File backupDirectory = new File(context.getFilesDir(), "catalogue-backups");
+        String prefix = name.substring(0, name.length() - 3);
+        File backup4 = new File(backupDirectory, prefix + ".pre-v4.db");
+        File backup7 = new File(backupDirectory, prefix + ".pre-v7.db");
+        seedVersionFourCatalogue(file);
+        ContentCatalog first = new ContentCatalog(context, name);
+        try {
+            SQLiteDatabase db = first.getWritableDatabase();
+            db.execSQL("INSERT INTO inventory_classifications(canonical_id,category) VALUES(?,?)",
+                new Object[]{"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "mods"});
+            db.execSQL("DROP TABLE managed_files");
+            db.setVersion(7);
+        } finally { first.close(); }
+        ContentCatalog migrated = new ContentCatalog(context, name);
+        try {
+            SQLiteDatabase db = migrated.getReadableDatabase();
+            assertEquals(8, db.getVersion());
+            assertEquals(2, count(db, "canonical"));
+            assertEquals("mods", scalar(db, "SELECT category FROM inventory_classifications"));
+            assertEquals(0, count(db, "managed_files"));
+            assertTrue(backup7.isFile());
+            SQLiteDatabase backup = SQLiteDatabase.openDatabase(backup7.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+            try { assertEquals(7, backup.getVersion()); assertEquals(2, count(backup, "canonical")); }
+            finally { backup.close(); }
+        } finally {
+            migrated.close();
+            for (File target : new File[]{file, new File(file.getPath() + "-journal"), new File(file.getPath() + "-wal"),
+                    new File(file.getPath() + "-shm"), backup4, backup7, new File(backup7.getPath() + "-journal")}) delete(target);
         }
     }
 

@@ -552,8 +552,8 @@ public final class LauncherActivity extends Activity {
                 if (labels == null) { labels = new ArrayList<>(); resourceLabels.put(entry.fingerprint, labels); }
                 labels.add((ContentCatalog.GAMES.equals(category) ? "Game: " : "Mod: ") + entry.name);
             }
-        for (ManagedGames.Game game : ManagedGames.list(library())) if (game.fingerprint != null) referenced.add(game.fingerprint);
-        for (ManagedGames.Game mod : ManagedGames.listMods(modLibrary())) if (mod.fingerprint != null) referenced.add(mod.fingerprint);
+        for (ManagedGames.Game game : libraryRepository.localGamesIfReady()) if (game.fingerprint != null) referenced.add(game.fingerprint);
+        for (ManagedGames.Game mod : libraryRepository.localModsIfReady()) if (mod.fingerprint != null) referenced.add(mod.fingerprint);
         long used = 0; for (LocalResourceStorage.Item item : items) used += item.bytes;
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -689,8 +689,8 @@ public final class LauncherActivity extends Activity {
         entries.addAll(catalog.entries(ContentCatalog.MODS));
         entries.addAll(catalog.entries(ContentCatalog.UNCLASSIFIED));
         entries.sort((a, b) -> Boolean.compare(b.available, a.available));
-        ArrayList<ManagedGames.Game> localGames = ManagedGames.list(library());
-        ArrayList<ManagedGames.Game> localMods = ManagedGames.listMods(modLibrary());
+        ArrayList<ManagedGames.Game> localGames = libraryRepository.localGamesIfReady();
+        ArrayList<ManagedGames.Game> localMods = libraryRepository.localModsIfReady();
         EditText inventorySearch = new EditText(this); inventorySearch.setSingleLine(true); inventorySearch.setHint("Search inventory filenames");
         panel.addView(inventorySearch);
         android.widget.Spinner inventoryFilter = new android.widget.Spinner(this);
@@ -821,7 +821,7 @@ public final class LauncherActivity extends Activity {
             labels.add(classificationLabel(libraryRepository.classification(entry.id, entry.category)) + " · " + entry.name);
         }
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS}) {
-            ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? ManagedGames.list(library()) : ManagedGames.listMods(modLibrary());
+            ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? libraryRepository.localGamesIfReady() : libraryRepository.localModsIfReady();
             for (ManagedGames.Game item : local) if (libraryRepository.isExcluded(category, item.hash)) {
                 categories.add(category); ids.add(item.hash);
                 labels.add((ContentCatalog.GAMES.equals(category) ? "Game · " : "Mod · ") + item.wad.getName() + " · local");
@@ -847,7 +847,7 @@ public final class LauncherActivity extends Activity {
                     (libraryRepository.isExcluded(category, entry.id) ? " · excluded" : ""));
             }
             if (ContentCatalog.UNCLASSIFIED.equals(category)) continue;
-            ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? ManagedGames.list(library()) : ManagedGames.listMods(modLibrary());
+            ArrayList<ManagedGames.Game> local = ContentCatalog.GAMES.equals(category) ? libraryRepository.localGamesIfReady() : libraryRepository.localModsIfReady();
             for (ManagedGames.Game item : local) {
                 if (!inventoryMatches(libraryRepository.classification(item.hash, category), item.wad.getName(), item.available, libraryRepository.isExcluded(category, item.hash), filter, query)) continue;
                 categories.add(category); ids.add(item.hash);
@@ -1635,7 +1635,7 @@ public final class LauncherActivity extends Activity {
                 if (in == null) throw new IOException("Cannot open manifest");
                 manifest = PackManifest.read(in);
                 boolean baseFound = false;
-                for (ManagedGames.Game game : ManagedGames.list(library())) if (game.fingerprint.equals(manifest.base)) { baseFound = true; break; }
+                for (ManagedGames.Game game : libraryRepository.localGames()) if (game.fingerprint.equals(manifest.base)) { baseFound = true; break; }
                 if (!baseFound) throw new IOException("The required base game is not imported (SHA-256 " + manifest.base + ")");
                 HashMap<String, String> byHash = new HashMap<>();
                 for (ManagedGames.Game mod : allMods()) if (mod.fingerprint != null && !byHash.containsKey(mod.fingerprint))

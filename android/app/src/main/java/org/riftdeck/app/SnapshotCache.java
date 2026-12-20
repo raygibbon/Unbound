@@ -9,6 +9,7 @@ final class SnapshotCache<T> {
     private T value;
     private boolean loading;
     SnapshotCache(Loader<T> loader) { this.loader = loader; }
+    synchronized T peek() { return value; }
     synchronized void invalidate() { generation++; notifyAll(); }
     T get() {
         for (;;) {

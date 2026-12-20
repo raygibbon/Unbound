@@ -16,6 +16,7 @@ final class WadInfo {
     final boolean needsBase;
     private WadInfo(String name, long size) { this(name, size, false); }
     private WadInfo(String name, long size, boolean needsBase) { this.name = name; this.size = size; this.needsBase = needsBase; }
+    static WadInfo stored(String name, long size, boolean needsBase) { return new WadInfo(name, size, needsBase); }
     static WadInfo reference(long size) { return new WadInfo("Content (identified by UZDoom)", size); }
     private static long littleInt(RandomAccessFile f) throws IOException {
         return Integer.toUnsignedLong(Integer.reverseBytes(f.readInt()));

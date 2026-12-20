@@ -22,10 +22,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
-/** Persistent SAF references. No document bytes are read or copied during a scan. */
+/** Persistent catalogue of provider references and app-managed files. */
 final class ContentCatalog extends SQLiteOpenHelper {
     interface Progress { void update(int directories, int files); }
     static final String GAMES = "games", MODS = "mods", UNCLASSIFIED = "unclassified";
+    private static final int SCHEMA_VERSION = 8;
     static final class Folder {
         final Uri uri; final String category; final int count; final boolean available;
         Folder(Uri uri, String category, int count, boolean available) { this.uri = uri; this.category = category; this.count = count; this.available = available; }
@@ -133,7 +134,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
     }
 
     ContentCatalog(Context context, String databaseName) {
-        super(context, databaseName, null, 7);
+        super(context, databaseName, null, SCHEMA_VERSION);
         resolverContext = context.getApplicationContext();
         resolver = resolverContext.getContentResolver();
         this.databaseName = databaseName;
@@ -163,7 +164,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
         try {
             source = SQLiteDatabase.openDatabase(databaseFile.getPath(), null, SQLiteDatabase.OPEN_READWRITE);
             int version = source.getVersion();
-            if (version >= 7) return;
+            if (version >= SCHEMA_VERSION) return;
             String prefix = databaseName.endsWith(".db") ? databaseName.substring(0, databaseName.length() - 3) : databaseName;
             backupName = prefix + ".pre-v" + version + ".db";
             File backupDirectory = new File(resolverContext.getFilesDir(), "catalogue-backups");
@@ -228,6 +229,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
         createAliases(db);
         createExclusions(db);
         createClassifications(db);
+        createManagedFiles(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) createIndividuals(db);
@@ -260,7 +262,44 @@ final class ContentCatalog extends SQLiteOpenHelper {
         }
         if (oldVersion < 6) createExclusions(db);
         if (oldVersion < 7) createClassifications(db);
-        if (newVersion != 7) throw new IllegalStateException("Unsupported catalogue upgrade");
+        if (oldVersion < 8) createManagedFiles(db);
+        if (newVersion != SCHEMA_VERSION) throw new IllegalStateException("Unsupported catalogue upgrade");
+    }
+    private static void createManagedFiles(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE managed_files (category TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, display_name TEXT NOT NULL, size INTEGER NOT NULL, needs_base INTEGER NOT NULL, available INTEGER NOT NULL, PRIMARY KEY(category,id,name))");
+    }
+    /** Reconcile legacy private directories atomically; unavailable records are retained. */
+    void reconcileManaged(java.util.List<ManagedGames.Game> games, java.util.List<ManagedGames.Game> mods) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.execSQL("UPDATE managed_files SET available=0");
+            for (int category = 0; category < 2; category++) {
+                java.util.List<ManagedGames.Game> source = category == 0 ? games : mods;
+                String kind = category == 0 ? GAMES : MODS;
+                for (ManagedGames.Game game : source) {
+                    if (Thread.currentThread().isInterrupted()) throw new android.os.OperationCanceledException();
+                    db.execSQL("INSERT OR REPLACE INTO managed_files(category,id,name,display_name,size,needs_base,available) VALUES(?,?,?,?,?,?,1)",
+                        new Object[]{kind, game.hash, game.wad.getName(), game.info.name, game.info.size, game.info.needsBase ? 1 : 0});
+                }
+            }
+            if (Thread.currentThread().isInterrupted()) throw new android.os.OperationCanceledException();
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
+    ArrayList<ManagedGames.Game> managedFiles(String category, File root) {
+        if (!GAMES.equals(category) && !MODS.equals(category)) throw new IllegalArgumentException("Invalid managed category");
+        ArrayList<ManagedGames.Game> result = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,name,display_name,size,needs_base FROM managed_files WHERE category=? AND available=1", new String[]{category})) {
+            while (c.moveToNext()) {
+                String id = c.getString(0), name = c.getString(1);
+                if (id == null || !id.matches("[0-9a-f]{64}") || name == null || name.equals(".") || name.equals("..") || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) continue;
+                File file = new File(new File(root, id), name);
+                result.add(new ManagedGames.Game(file, WadInfo.stored(c.getString(2), c.getLong(3), c.getInt(4) != 0), id));
+            }
+        }
+        result.sort(java.util.Comparator.comparing((ManagedGames.Game game) -> game.info.needsBase).thenComparing(ManagedGames.Game::toString));
+        return result;
     }
     private static void createClassifications(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE inventory_classifications (canonical_id TEXT PRIMARY KEY, category TEXT NOT NULL)");

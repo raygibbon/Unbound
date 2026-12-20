@@ -33,13 +33,19 @@ final class LibraryRepository {
     }
     void invalidate() { cache.invalidate(); }
     private Inventory loadInventory() {
-        ArrayList<ManagedGames.Game> localGames = ManagedGames.list(games);
-        ArrayList<ManagedGames.Game> localMods = ManagedGames.listMods(mods);
+        ArrayList<ManagedGames.Game> discoveredGames = ManagedGames.list(games);
+        ArrayList<ManagedGames.Game> discoveredMods = ManagedGames.listMods(mods);
+        catalog.reconcileManaged(discoveredGames, discoveredMods);
+        ArrayList<ManagedGames.Game> localGames = catalog.managedFiles(ContentCatalog.GAMES, games);
+        ArrayList<ManagedGames.Game> localMods = catalog.managedFiles(ContentCatalog.MODS, mods);
         ArrayList<ManagedGames.Game> documents = new ArrayList<>();
         for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED})
             for (ContentCatalog.Entry entry : catalog.entries(category)) documents.add(localAwareReference(entry, launchContent));
         return new Inventory(localGames, localMods, documents);
     }
+    ArrayList<ManagedGames.Game> localGames() { return new ArrayList<>(cache.get().games); }
+    ArrayList<ManagedGames.Game> localGamesIfReady() { Inventory loaded = cache.peek(); return loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.games); }
+    ArrayList<ManagedGames.Game> localModsIfReady() { Inventory loaded = cache.peek(); return loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.mods); }
     ArrayList<ManagedGames.Game> inventory() { return inventory(false); }
     private ArrayList<ManagedGames.Game> inventory(boolean modsFirst) {
         Inventory loaded = cache.get();
