@@ -762,6 +762,29 @@ final class ContentCatalog extends SQLiteOpenHelper {
         return result;
     }
 
+    /** Bulk equivalent of locations(), preserving availability and URI ordering. */
+    java.util.HashMap<String, ArrayList<String>> locationsForEntries(java.util.List<Entry> entries) {
+        java.util.HashMap<String, ArrayList<String>> grouped = new java.util.HashMap<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+            "SELECT k.id,k.sha256,c.document_uri,c.available,f.available FROM content c " +
+            "JOIN folders f ON f.uri=c.folder_uri JOIN canonical k ON k.id=c.canonical_id UNION ALL " +
+            "SELECT k.id,k.sha256,i.uri,i.available,1 FROM individual i JOIN canonical k ON k.id=i.canonical_id " +
+            "ORDER BY 4 DESC,5 DESC,3", null)) {
+            while (c.moveToNext()) {
+                String key = c.isNull(1) ? "i:" + c.getString(0) : "f:" + c.getString(1);
+                ArrayList<String> locations = grouped.get(key);
+                if (locations == null) { locations = new ArrayList<>(); grouped.put(key, locations); }
+                locations.add(c.getString(2));
+            }
+        }
+        java.util.HashMap<String, ArrayList<String>> result = new java.util.HashMap<>();
+        for (Entry entry : entries) {
+            String key = entry.fingerprint == null ? "i:" + entry.id : "f:" + entry.fingerprint;
+            ArrayList<String> locations = grouped.get(key);
+            result.put(entry.category + ":" + entry.id, locations == null ? new ArrayList<>() : new ArrayList<>(locations));
+        }
+        return result;
+    }
     ArrayList<String> locations(String category, String canonicalId) {
         ArrayList<String> result = new ArrayList<>();
         SQLiteDatabase db = getReadableDatabase();

@@ -152,6 +152,9 @@ public final class ContentCatalogReconnectTest {
             insertReference(db, first.toString(), "content://provider/document/a", "game-id", "a");
             insertReference(db, second.toString(), "content://provider/document/b", "mod-id", "b");
             assertEquals(2, catalog.locations(ContentCatalog.GAMES, "game-id").size());
+            java.util.ArrayList<ContentCatalog.Entry> entries = catalog.entries(ContentCatalog.GAMES);
+            assertEquals(catalog.locations(ContentCatalog.GAMES, "game-id"),
+                catalog.locationsForEntries(entries).get(ContentCatalog.GAMES + ":game-id"));
             db.execSQL("UPDATE content SET available=0 WHERE canonical_id='game-id'");
             assertTrue(catalog.entries(ContentCatalog.GAMES).get(0).available);
             db.execSQL("UPDATE content SET available=0 WHERE canonical_id='mod-id'");

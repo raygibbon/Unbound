@@ -74,15 +74,14 @@ final class LibraryRepository {
         ArrayList<ManagedGames.Game> documents = new ArrayList<>();
         ArrayList<ContentCatalog.Entry> entries = new ArrayList<>();
         HashMap<String, Integer> locations = new HashMap<>();
-        HashMap<String, ArrayList<String>> locationLists = new HashMap<>();
         String[] categories = {ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED};
         for (String category : categories) for (ContentCatalog.Entry entry : catalog.entries(category)) {
             entries.add(entry);
             documents.add(localAwareReference(entry, launchContent));
-            ArrayList<String> found = catalog.locations(category, entry.id);
-            locationLists.put(category + ":" + entry.id, found);
-            locations.put(category + ":" + entry.id, found.size());
         }
+        HashMap<String, ArrayList<String>> locationLists = catalog.locationsForEntries(entries);
+        for (java.util.Map.Entry<String, ArrayList<String>> location : locationLists.entrySet())
+            locations.put(location.getKey(), location.getValue().size());
         ContentCatalog.InventoryFlags flags = catalog.inventoryFlags();
         HashMap<String, String> classifications = flags.classifications;
         HashSet<String> excluded = new HashSet<>();
