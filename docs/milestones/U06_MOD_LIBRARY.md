@@ -1,38 +1,33 @@
 # U06: Frontend redesign / mod library
 
-Status: IN PROGRESS (substantial UI redesign landed; not fully complete)
+Status: IN PROGRESS (not complete)
 
-## Implemented in this increment (2026-12-20)
+## 2026-12-20 — UI direction correction (latest)
 
-- Replaced the legacy "Classic Inferno" launcher shell with a modern dark, Steam Deck-inspired UI while retaining Unbound branding/logo.
-- New launcher shell: Home, Library, Game Packs, Content, Settings, About navigation; responsive wide/narrow layout; prominent Play action; contextual details pane.
-- Home screen: continue-playing hero, favourites and recently-played strips, quick actions (add folder/file, packs, content manager).
-- Game library: artwork-based grid, search, filters (All/Games/Packs/Favourites/Recent), favourites/tags, pack cards, missing-mod indicators, selected-game details.
-- Game packs screen: visual pack cards, select/actions, create/import entry points, per-game pack listing, default profile card.
-- Content manager: folder/file import actions, rescan, manage folders, storage/duplicate cleanup, restore excluded content, remove missing references, inventory listing/search/filter.
-- Settings: categorized sections (gameplay/profile, touch controls, touch layout editor, controller, appearance, storage, advanced) with clear global-vs-per-game/per-pack scope messaging; vertical aiming already exposed in touch/controller settings.
-- Touch control editor: profile selection (global or selected game/pack), visual drag positioning, per-control size/opacity/enabled, reset selected/all, live preview.
-- In-game overlay: existing native UZDoom/SDL touch overlay retained; no fake Java overlay added. Engine save/load remains engine-side. (Further overlay UX work deferred/needs native integration review.)
+### Implemented
+- Restored original Unbound visual identity (Classic Inferno): stone background, hellscape header, metal-framed panels/buttons, original palette/textures/branding (`UnboundTheme` restored to original aesthetic; new helpers kept for compatibility).
+- Simplified launcher to two primary areas: **Library** and **Settings** (removed separate top-level Home/Packs/Content/About nav).
+- App opens directly into Library.
+- Unified Library: games and saved game packs shown together as launchable artwork cards; filters All/Games/Game Packs/Favourites/Recently Played; search by name/tag; clear selected state; prominent Play action; no import/folder/scan clutter; no individual mods as launchable entries.
+- Settings structured into focused categories: Content management, Game pack builder, Gameplay & engine, Controls, Appearance, Advanced (with sub-screens/back navigation).
+- Content management moved into Settings (import games/mods, folders, rescan, missing refs, storage/duplicates, inventory).
+- Game pack builder accessible from Settings; uses existing pack create/edit/duplicate/import/export/delete flows and preserves pack IDs/saves/config.
+- Touch controls/layout editor and controller settings accessible from Settings; touch editor supports profile selection (global or selected game/pack) and live preview.
+- Regression fixes: synchronized Play button enabled state across all Play buttons (`playButtons` list); narrow-screen compact action bar keeps Play/Mods/Configure accessible when details panel is hidden; replaced stale numeric section navigation with named screen constants and clamped section handling; updated missing-base pack navigation to Settings.
+- Preserved existing Java/UZDoom integration, repositories/stores, pack IDs/saves/config, and app identity.
 
-## Architecture notes
+### Validation (automated)
+- `sh tools/riftdeck/test-host.sh` — PASS (exit 0).
+- `sh tools/riftdeck/build-android.sh` — PASS (exit 0), debug APK built.
+- `sh tools/riftdeck/verify-android.sh` — PASS (exit 0); signature/ARM64/libs/resources/source marker verified. NOT RUN: dynamic library loading, touch behavior, device execution.
 
-- Kept existing Java Android frontend and UZDoom integration.
-- Added reusable UI helpers (`UiKit`) and modernized `UnboundTheme`; decomposed launcher screen rendering into screen methods.
-- No duplicate persistence/content systems; existing repositories/stores remain source of truth.
-- No storage scans/expensive work moved onto UI thread beyond existing patterns.
-- Preserved app identity, game/pack IDs, saves, and config keys.
+### Still required for U06 completion
+- Dedicated pack-builder screen workflow with explicit steps (base game -> mods -> drag-and-drop/order controls -> dependency/compatibility validation -> pack settings -> name/artwork/tags -> save) as a single focused flow (current flow uses existing dialogs).
+- Drag-and-drop mod ordering UI (controller-compatible ordering exists via existing reorder flow; DnD not implemented).
+- Richer dependency/compatibility validation UI for packs/mods.
+- In-game overlay simplification/verification (native overlay/engine menus remain; no custom Java pause overlay added).
+- Optional list view toggle and explicit sort controls in library.
+- Full controller-focus audit and portrait/narrow-screen polish on device.
+- Physical-device testing NOT RUN (deferred).
 
-## Validation evidence
-
-- Host regression suite: `sh tools/riftdeck/test-host.sh` — PASS (exit 0), includes Java host tests and "PASS: host regression suite".
-- Android debug APK build: `sh tools/riftdeck/build-android.sh` — PASS (exit 0), `BUILD SUCCESSFUL`, APK at `android/app/build/outputs/apk/debug/app-debug.apk`.
-- APK verification: `sh tools/riftdeck/verify-android.sh` — PASS (exit 0), signature/ARM64 ELF/deps/JNI-SDL exports/resources/source marker verified. Dynamic/device checks NOT RUN.
-
-## Remaining / not yet complete
-
-- List view toggle and explicit sort controls in library (grid + filters/search present).
-- Drag-and-drop mod ordering UI (existing reorder flow exists; dedicated DnD not implemented).
-- Richer dependency/compatibility metadata surfaced per mod/pack (missing mod warning present).
-- Full controller-first focus polish across every new screen (basic D-pad/controller key handling retained).
-- In-game overlay does not yet provide a custom Java pause menu with Resume/Save/Load/Return actions; engine/native overlay behavior unchanged.
-- Physical-device validation NOT RUN (no device attached in this session).
+No destructive migration. Existing saves/settings/packs preserved.
