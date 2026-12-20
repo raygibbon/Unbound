@@ -56,6 +56,7 @@ public final class LauncherActivity extends Activity {
     private LibraryRepository libraryRepository;
     private GamePackStore packStore;
     private ControllerConfigStore controllerConfig;
+    private EnginePreparation enginePreparation;
     private final java.util.concurrent.ExecutorService background = java.util.concurrent.Executors.newFixedThreadPool(3);
     private android.os.CancellationSignal scanCancel;
     private String pendingExport;
@@ -67,6 +68,7 @@ public final class LauncherActivity extends Activity {
         super.onCreate(state);
         theme = new UnboundTheme(this); overrides = new ArtworkOverrides(this); catalog = new ContentCatalog(this);
         libraryRepository = new LibraryRepository(catalog, library(), modLibrary(), new File(getFilesDir(), "launch-content"));
+        enginePreparation = new EnginePreparation(this, catalog, libraryRepository);
         packStore = new GamePackStore(getPreferences(MODE_PRIVATE));
         controllerConfig = new ControllerConfigStore(this, getPreferences(MODE_PRIVATE), getLocalClassName());
         if (state != null) { pendingArtworkKind = state.getString("art_kind"); pendingArtworkHash = state.getString("art_hash"); }
@@ -1806,72 +1808,21 @@ public final class LauncherActivity extends Activity {
         AlertDialog preparation = new AlertDialog.Builder(this).setTitle("Preparing game")
             .setMessage("Checking selected content…").setCancelable(false).show();
         background.execute(() -> {
-            String error = null, basePath = game.wad.getAbsolutePath();
-            ArrayList<String> modPaths = new ArrayList<>();
-            File profile = new File(getFilesDir(), "profiles/" + ModSelection.packProfileId(game.hash, requestedMods, packId));
-            File saves = new File(profile, "saves"), config = new File(profile, "uzdoom.ini");
-            try (EngineLock engineLock = EngineLock.acquire(getFilesDir(), 15000)) {
-                if (!saves.isDirectory() && !saves.mkdirs()) throw new IOException("Cannot create save directory");
-                File oldConfig = new File(getFilesDir(), "uzdoom.ini");
-                if (!config.exists() && oldConfig.isFile()) try (InputStream in = new FileInputStream(oldConfig)) { AtomicFiles.copy(in, config); }
-                String[] resources = getAssets().list("engine");
-                if (resources == null) throw new IOException("Engine resources are missing from the APK");
-                java.util.List<String> names = java.util.Arrays.asList(resources);
-                for (String required : new String[]{"uzdoom.pk3", "game_support.pk3", "lights.pk3", "uzdoom.sf2"})
-                    if (!names.contains(required)) throw new IOException("Missing engine resource: " + required);
-                for (String name : resources) {
-                    if (!name.matches("[A-Za-z0-9_.-]+")) throw new IOException("Invalid engine resource name");
-                    File target = new File(getFilesDir(), name);
-                    String expected;
-                    try (InputStream in = getAssets().open("engine/" + name)) { expected = ManagedGames.hash(in); }
-                    if (!target.isFile() || !expected.equals(ManagedGames.hash(target))) {
-                        try (InputStream in = getAssets().open("engine/" + name)) { AtomicFiles.copy(in, target); }
-                        if (!expected.equals(ManagedGames.hash(target))) throw new IOException("Engine resource checksum mismatch: " + name);
-                    }
-                }
-                File privateRoot = new File(getFilesDir(), "launch-content");
-                if (!privateRoot.isDirectory() && !privateRoot.mkdirs() && !privateRoot.isDirectory())
-                    throw new IOException("Cannot create private content directory");
-                final long[] lastProgress = {0};
-                PrivateContent.Progress progress = (name, done, total, verifying) -> {
-                    long now = android.os.SystemClock.elapsedRealtime();
-                    if (done != 0 && done != total && now - lastProgress[0] < 250) return;
-                    lastProgress[0] = now;
-                    String detail = (verifying ? "Verifying " : "Copying ") + name + " (" +
-                        (total > 0 ? Math.min(100, (long)(100.0 * done / total)) + "%" : done + " bytes") + ")…";
-                    runOnUiThread(() -> {
-                        if (!isDestroyed() && busy) { status.setText(detail); preparation.setMessage(detail); }
-                    });
-                };
-                if (game.uri != null) {
-                    File local = PrivateContent.forLaunch(this, privateRoot, game.wad.getName(), game.fingerprint,
-                        () -> Uri.parse(catalog.resolveAccessibleLocation(ContentCatalog.GAMES, game.hash, game.fingerprint)), progress);
-                    basePath = local.getAbsolutePath();
-                } else {
-                    if (game.fingerprint == null || !game.fingerprint.equals(ManagedGames.hash(game.wad)))
-                        throw new IOException("Game checksum changed; rescan the inventory");
-                    WadInfo.read(game.wad);
-                }
-                HashMap<String, ManagedGames.Game> available = new HashMap<>();
-                for (ManagedGames.Game mod : allMods()) available.put(modId(mod), mod);
-                for (String id : requestedMods) {
-                    ManagedGames.Game mod = available.get(id);
-                    if (mod == null) {
-                        int slash = id.indexOf('/');
-                        String name = slash < 0 ? id : id.substring(slash + 1);
-                        throw new IOException("Required mod is unavailable: " + name + ". Locate it in Inventory Management or update this pack's selection.");
-                    }
-                    if (mod.uri != null) {
-                        File local = PrivateContent.forLaunch(this, privateRoot, mod.wad.getName(), mod.fingerprint,
-                            () -> Uri.parse(catalog.resolveAccessibleLocation(ContentCatalog.MODS, mod.hash, mod.fingerprint)), progress);
-                        modPaths.add(local.getAbsolutePath());
-                    } else if (mod.fingerprint == null || !mod.fingerprint.equals(ManagedGames.hash(mod.wad))) {
-                        throw new IOException("Mod checksum changed: " + mod.wad.getName());
-                    } else modPaths.add(mod.wad.getAbsolutePath());
-                }
-            } catch (Exception e) { error = message(e); }
+            String error = null;
+            EnginePreparation.Result prepared = null;
+            final long[] lastProgress = {0};
+            PrivateContent.Progress progress = (name, done, total, verifying) -> {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (done != 0 && done != total && now - lastProgress[0] < 250) return;
+                lastProgress[0] = now;
+                String detail = (verifying ? "Verifying " : "Copying ") + name + " (" +
+                    (total > 0 ? Math.min(100, (long)(100.0 * done / total)) + "%" : done + " bytes") + ")…";
+                runOnUiThread(() -> { if (!isDestroyed() && busy) { status.setText(detail); preparation.setMessage(detail); } });
+            };
+            try { prepared = enginePreparation.prepare(game, requestedMods, packId, progress); }
+            catch (Exception e) { error = message(e); }
             final String problem = error;
-            final String resolvedBasePath = basePath;
+            final EnginePreparation.Result result = prepared;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 preparation.dismiss();
@@ -1881,12 +1832,12 @@ public final class LauncherActivity extends Activity {
                 if (problem == null) {
                     Log.i(TAG, "session=" + session + " phase=STARTING content_id=" + game.hash);
                     Log.i(TAG, "session=" + session + " pack_id=" + (packId.isEmpty() ? "manual" : packId) +
-                        " iwad=" + resolvedBasePath + " ordered_mods=" + modPaths + " gameplay_profile=" + touchProfileName +
+                        " iwad=" + result.base + " ordered_mods=" + result.mods + " gameplay_profile=" + touchProfileName +
                         " menu_profile=" + menuProfileName + " physical_profile=" + physicalProfileName +
-                        " saves=" + saves.getAbsolutePath() + " profile_options=" + java.util.Arrays.toString(profileOptions));
-                    Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", resolvedBasePath)
-                        .putExtra("config", config.getAbsolutePath()).putExtra("saves", saves.getAbsolutePath())
-                        .putExtra("mods", modPaths.toArray(new String[0])).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)
+                        " saves=" + result.saves.getAbsolutePath() + " profile_options=" + java.util.Arrays.toString(profileOptions));
+                    Intent intent = new Intent(this, GameActivity.class).putExtra("iwad", result.base)
+                        .putExtra("config", result.config.getAbsolutePath()).putExtra("saves", result.saves.getAbsolutePath())
+                        .putExtra("mods", result.mods.toArray(new String[0])).putExtra("touch_options", touchOptions).putExtra("profile_options", profileOptions)
                         .putExtra("session", session).putExtra("touch_profile_name", touchProfileName)
                         .putExtra("launched_pack_id", packId).putExtra("launched_pack_base", game.hash);
                     gameStarting = true; busy = true; showGames("Game is running or starting…");

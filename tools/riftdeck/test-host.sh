@@ -45,6 +45,7 @@ javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/PackConfigSeed.java \
     android/app/src/main/java/org/riftdeck/app/NativeLaunch.java \
     android/app/src/main/java/org/riftdeck/app/EngineArguments.java \
+    android/app/src/main/java/org/riftdeck/app/EngineResources.java \
     android/app/src/main/java/org/riftdeck/app/TouchOptions.java \
     android/app/src/main/java/org/riftdeck/app/QuickTouchSettings.java \
     android/app/src/main/java/org/riftdeck/app/ControllerProfiles.java \
@@ -56,7 +57,7 @@ javac -d "$tmp" android/app/src/main/java/org/riftdeck/app/WadInfo.java \
     android/app/src/main/java/org/riftdeck/app/EngineLock.java \
     android/app/src/main/java/org/riftdeck/app/PackManifest.java \
     tests/riftdeck/java/org/riftdeck/app/*.java
-for test in LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest ArtworkSizingTest PackConfigSeedTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest TouchSwapStrafeAimTest; do
+for test in EngineResourcesTest LauncherLayoutTest LibrarySelectionTest WadInfoTest ContentFingerprintTest ModSelectionTest GamePackLibraryTest ArtworkSizingTest PackConfigSeedTest NativeLaunchTest TouchOptionsTest QuickTouchSettingsTest ControllerProfilesTest ProfileOptionsTest TouchLayoutTest PhysicalBindingsTest AtomicFilesTest EngineLockTest PackManifestTest TouchSwapStrafeAimTest; do
     java -Djava.library.path="$tmp" -cp "$tmp" "org.riftdeck.app.$test"
 done
 printf '%s\n' 'PASS: host regression suite'

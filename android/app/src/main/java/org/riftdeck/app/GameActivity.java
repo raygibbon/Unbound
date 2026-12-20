@@ -22,6 +22,7 @@ public final class GameActivity extends SDLActivity {
     private long packStartMs;
     private String documentIwad;
     private String[] documentMods;
+    private String startupError;
     /** Called from the native SDL thread before it exits after a fatal error. */
     public void reportNativeFatal(String detail) {
         android.util.Log.e("RiftDeck", "session=" + session + " phase=FAILED: " + detail);
@@ -60,7 +61,7 @@ public final class GameActivity extends SDLActivity {
         packStartMs = System.currentTimeMillis();
         setResult(RESULT_OK, successfulResult(null));
         try { engineLock = EngineLock.acquire(getFilesDir(), 1000); }
-        catch (java.io.IOException e) { throw new IllegalStateException("Cannot start engine: " + e.getMessage(), e); }
+        catch (java.io.IOException e) { startupError = "Cannot start engine: " + e.getMessage(); }
         session = getIntent().getStringExtra("session");
         traceStorage = getIntent().getBooleanExtra("storage_trace", false);
         if (getIntent().getBooleanExtra("benchmark_keep_screen_on", false))
@@ -74,6 +75,7 @@ public final class GameActivity extends SDLActivity {
         }
         String documentError = null;
         try {
+            if (startupError != null) throw new java.io.IOException(startupError);
             String iwadUri = getIntent().getStringExtra("iwad_uri");
             String[] modUris = getIntent().getStringArrayExtra("mod_uris");
             if (iwadUri != null || modUris != null) {
@@ -93,11 +95,20 @@ public final class GameActivity extends SDLActivity {
             }
         } catch (Exception e) {
             documentError = e.getMessage() == null ? e.toString() : e.getMessage();
+            if (startupError == null) startupError = "Cannot open content: " + documentError;
         }
         super.onCreate(state);
-        if (documentError != null) {
-            reportNativeFatal("Cannot open content: " + documentError);
+        if (startupError != null || SDLActivity.mBrokenLibraries) {
+            reportNativeFatal(startupError != null ? startupError : "Unable to initialize engine libraries; check the installation and try again.");
             finish();
+        }
+    }
+    @Override public void loadLibraries() {
+        if (startupError != null) throw new IllegalStateException(startupError);
+        try { super.loadLibraries(); }
+        catch (UnsatisfiedLinkError | RuntimeException e) {
+            startupError = "Unable to load engine libraries: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+            throw e;
         }
     }
     @Override protected void onDestroy() {
