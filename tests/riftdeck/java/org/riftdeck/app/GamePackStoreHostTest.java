@@ -1,0 +1,47 @@
+package org.riftdeck.app;
+
+import android.content.SharedPreferences;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class GamePackStoreHostTest {
+    private static final class MemoryPreferences implements SharedPreferences {
+        final Map<String, Object> values = new HashMap<>();
+        public String getString(String key, String fallback) { return values.containsKey(key) ? (String) values.get(key) : fallback; }
+        public int getInt(String key, int fallback) { return values.containsKey(key) ? (Integer) values.get(key) : fallback; }
+        public boolean getBoolean(String key, boolean fallback) { return values.containsKey(key) ? (Boolean) values.get(key) : fallback; }
+        public Editor edit() { return new Editor() {
+            final Map<String, Object> changes = new HashMap<>();
+            public Editor putString(String key, String value) { changes.put(key, value); return this; }
+            public Editor putInt(String key, int value) { changes.put(key, value); return this; }
+            public Editor putLong(String key, long value) { changes.put(key, value); return this; }
+            public Editor putBoolean(String key, boolean value) { changes.put(key, value); return this; }
+            public Editor remove(String key) { changes.put(key, null); return this; }
+            public void apply() { for (Map.Entry<String, Object> e : changes.entrySet()) {
+                if (e.getValue() == null) values.remove(e.getKey()); else values.put(e.getKey(), e.getValue());
+            } }
+        }; }
+    }
+    public static void main(String[] args) {
+        MemoryPreferences prefs = new MemoryPreferences();
+        GamePackStore store = new GamePackStore(prefs);
+        ProfileConfigStore profiles = new ProfileConfigStore(prefs);
+        String base = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        String first = "12345678-1234-1234-1234-123456789abc";
+        String copy = "87654321-4321-4321-4321-cba987654321";
+        if (profiles.arguments(base, first).length != 0) throw new AssertionError("unconfigured profile");
+        store.create(base, first, "Original", 1);
+        store.saveMods(base, first, Arrays.asList("b/second.pk3", "a/first.wad"), 2);
+        profiles.save(base, first, 30, 60, 90, 1);
+        store.renameOrDuplicate(base, first, copy, "Copy", true, prefs.getString(GamePackStore.modKey(base, first), ""), 3);
+        if (!copy.equals(store.current(base))) throw new AssertionError("copy selection");
+        if (!store.mods(base, copy).equals(Arrays.asList("b/second.pk3", "a/first.wad"))) throw new AssertionError("mod ordering");
+        if (!"0.3".equals(profiles.arguments(base, copy)[1])) throw new AssertionError("profile copied");
+        store.remove(base, copy);
+        if (!store.mods(base, first).equals(Arrays.asList("b/second.pk3", "a/first.wad"))) throw new AssertionError("original modified");
+        store.importPack(base, copy, "Imported", Arrays.asList("x/mod.pk3"));
+        if (!copy.equals(store.current(base)) || !store.mods(base, copy).equals(Arrays.asList("x/mod.pk3"))) throw new AssertionError("import");
+        System.out.println("PASS: pack and profile persistence and ordered duplication");
+    }
+}
