@@ -831,15 +831,14 @@ public final class LauncherActivity extends Activity {
             if (editing) {
                 packStore.renameOrDuplicate(base, packId, packId, name, false, ModSelection.encode(mods), System.currentTimeMillis());
                 packStore.saveMods(base, packId, mods, System.currentTimeMillis());
-                showGames("Pack updated.");
             } else {
                 packStore.create(base, packId, name, System.currentTimeMillis());
                 packStore.saveMods(base, packId, mods, System.currentTimeMillis());
-                showGames("Pack created.");
             }
-            libraryRepository.invalidatePacks();
+            libraryFilter = 0; libraryQuery = ""; libraryTag = ""; libraryScrollY = 0;
             selectPack(game, packId);
-            showSection(SCREEN_LIBRARY);
+            currentSection = SCREEN_LIBRARY;
+            refreshPacks(editing ? "Pack updated." : "Pack created.");
             return true;
         } catch (Exception e) {
             showGames("Cannot save game pack: " + message(e));
@@ -1193,7 +1192,8 @@ public final class LauncherActivity extends Activity {
             });
         });
     }
-    private void refreshPacks(String text) {
+    private void refreshPacks(String text) { refreshPacks(text, null); }
+    private void refreshPacks(String text, Runnable afterRefresh) {
         final long generation = ++packRefreshGeneration;
         libraryRepository.invalidatePacks();
         background.execute(() -> {
@@ -1204,6 +1204,7 @@ public final class LauncherActivity extends Activity {
                 if (isDestroyed() || generation != packRefreshGeneration) return;
                 showGames(failure == null ? text : "Cannot refresh packs: " + failure);
                 if (contentPanel != null) showSection(currentSection);
+                if (afterRefresh != null) afterRefresh.run();
             });
         });
     }
@@ -2216,7 +2217,9 @@ public final class LauncherActivity extends Activity {
                             }
                             String id = GamePackLibrary.newPackId();
                             packStore.create(game.hash, id, name, System.currentTimeMillis());
-                            selectedPackId = id;
+                            packStore.select(game.hash, id, true);
+                            selectedId = gameId(game); selectedPackId = id;
+                            libraryFilter = 0; libraryQuery = ""; libraryTag = ""; libraryScrollY = 0; currentSection = SCREEN_LIBRARY;
                             refreshPacks("Created pack: " + name + ". Select its mods to continue.");
                         }).setNegativeButton("Cancel", null).show();
                 } else if (action == 2) {
@@ -2269,16 +2272,19 @@ public final class LauncherActivity extends Activity {
         if (duplicate && !original.isEmpty() && controllerProfile(game, original).getBoolean("profile.active", false))
             copyControllerProfile(controllerProfile(game, original), controllerProfile(game, id));
         packStore.renameOrDuplicate(game.hash, original, id, name, duplicate, sourceMods, System.currentTimeMillis());
-        selectedPackId = id;
-        refreshPacks((duplicate ? "Copied pack: " : "Renamed pack: ") + name);
-        if (duplicate && !original.isEmpty()) background.execute(() -> {
-            String error = null;
-            try { overrides.copyPackArtwork(original, id); } catch (IOException e) { error = message(e); }
-            String problem = error; runOnUiThread(() -> {
-                if (!isDestroyed() && id.equals(selectedPackId)) {
-                    if (problem != null) showGames("Pack copied; cannot copy its artwork: " + problem);
-                    updateLaunchSummary(); if (currentSection == SCREEN_LIBRARY) showSection(SCREEN_LIBRARY);
-                }
+        packStore.select(game.hash, id, true);
+        selectedId = gameId(game); selectedPackId = id;
+        libraryFilter = 0; libraryQuery = ""; libraryTag = ""; libraryScrollY = 0; currentSection = SCREEN_LIBRARY;
+        refreshPacks((duplicate ? "Copied pack: " : "Renamed pack: ") + name, () -> {
+            if (duplicate && !original.isEmpty()) background.execute(() -> {
+                String error = null;
+                try { overrides.copyPackArtwork(original, id); } catch (IOException e) { error = message(e); }
+                String problem = error; runOnUiThread(() -> {
+                    if (!isDestroyed() && id.equals(selectedPackId)) {
+                        if (problem != null) showGames("Pack copied; cannot copy its artwork: " + problem);
+                        updateLaunchSummary(); if (currentSection == SCREEN_LIBRARY) showSection(SCREEN_LIBRARY);
+                    }
+                });
             });
         });
     }
@@ -2302,9 +2308,9 @@ public final class LauncherActivity extends Activity {
                 if (problem != null) { showGames("Cannot import pack: " + problem); return; }
                 String id = GamePackLibrary.newPackId();
                 packStore.importPack(selection.base, id, result.name, selection.mods);
-                refresh("Imported pack: " + result.name, () -> {
+                libraryFilter = 0; libraryQuery = ""; libraryTag = ""; libraryScrollY = 0; currentSection = SCREEN_LIBRARY;
+                refreshPacks("Imported pack: " + result.name, () -> {
                     for (ManagedGames.Game game : games) if (selection.base.equals(game.hash)) { selectPack(game, id); break; }
-                    if (contentPanel != null) showSection(currentSection);
                 });
             });
         });
