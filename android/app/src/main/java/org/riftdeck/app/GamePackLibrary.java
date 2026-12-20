@@ -19,6 +19,7 @@ final class GamePackLibrary {
     static boolean validId(String id) {
         return id != null && id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     }
+    static String newPackId() { return java.util.UUID.randomUUID().toString(); }
     static ArrayList<Pack> forBase(String base, Map<String, ?> values) {
         ArrayList<Pack> packs = new ArrayList<>();
         Object encoded = values.get("pack.ids." + base);

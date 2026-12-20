@@ -31,6 +31,10 @@ public final class GamePackLibraryTest {
             throw new AssertionError("corrupt selection could launch incomplete configuration");
         if (!GamePackLibrary.missingMods(packs.get(0), java.util.Collections.singleton("second/b.pk3"))
             .equals(java.util.Collections.singletonList("first/a.pk3"))) throw new AssertionError("missing mod detection");
+        String generated = GamePackLibrary.newPackId();
+        if (!GamePackLibrary.validId(generated)) throw new AssertionError("generated pack id invalid");
+        if (GamePackLibrary.validId("pack-" + generated)) throw new AssertionError("prefixed pack id must be rejected");
+        if (generated.equals(GamePackLibrary.newPackId())) throw new AssertionError("pack ids not unique");
         String base = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         prefs.put("pack.ids." + base, a);
         prefs.put("pack.ids.../bad", a);

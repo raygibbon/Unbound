@@ -42,6 +42,7 @@ public final class LauncherActivity extends Activity {
     private int libraryViewMode = 0; // 0=grid 1=list 2=carousel
     private int libraryScrollY = 0;
     private String pendingBuilderPackId = null; private String pendingBuilderName = null; private ArrayList<String> pendingBuilderMods = null;
+    private String pendingBuilderBase = null; private boolean pendingBuilderEditing = false;
     private final ArrayList<android.view.View> gameCards = new ArrayList<>();
     private Button folder, rescan, files, modImport, modSelect, packButton, profileSettings, touchSettings, editLayout, physicalSettings, play, cancel;
     private Button packActionsButton;
@@ -414,6 +415,7 @@ public final class LauncherActivity extends Activity {
             String subText = e.isPack ? (e.missingBase ? "Base game unavailable" : (e.pack.supported ? "Game Pack · " + e.pack.mods.size() + " mods" : "Unsupported pack")) : "Game";
             TextView sub = theme.muted(subText, 11); sub.setMaxLines(1); sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
             if (e.missingBase) sub.setTextColor(UnboundTheme.DANGER);
+            if (e.isPack) card.setTag(sub);
 
             if (libraryViewMode == 1) {
                 card.addView(image, new LinearLayout.LayoutParams(dp(Math.max(72, coverSize)), dp(Math.max(96, coverSize + 20))));
@@ -453,13 +455,31 @@ public final class LauncherActivity extends Activity {
 
         // Missing-mod indicator for visible packs (async)
         if (GamePackLibrary.shown(libraryFilter, true)) {
-            ArrayList<GamePackLibrary.Pack> visiblePacks = new ArrayList<>();
-            for (Entry e : entries) if (e.isPack && !e.missingBase && e.pack != null && e.pack.supported) visiblePacks.add(e.pack);
+            final ArrayList<GamePackLibrary.Pack> visiblePacks = new ArrayList<>();
+            final java.util.HashMap<String, TextView> packStatusViews = new java.util.HashMap<>();
+            for (int i = 0; i < entries.size() && i < gameCards.size(); i++) {
+                Entry e = entries.get(i);
+                if (e.isPack && !e.missingBase && e.pack != null && e.pack.supported) {
+                    visiblePacks.add(e.pack);
+                    // subtitle is the last TextView child in the card/text column; find it by tag
+                    android.view.View card = gameCards.get(i);
+                    TextView sv = (TextView) card.getTag();
+                    if (sv != null) packStatusViews.put(e.pack.base + "." + e.pack.id, sv);
+                }
+            }
             if (!visiblePacks.isEmpty()) background.execute(() -> {
                 ArrayList<ManagedGames.Game> mods = libraryRepository.modInventory();
-                java.util.HashSet<String> availableMods = new java.util.HashSet<>();
+                final java.util.HashSet<String> availableMods = new java.util.HashSet<>();
                 for (ManagedGames.Game mod : mods) if (mod.available) availableMods.add(modId(mod));
-                runOnUiThread(() -> { /* best-effort: indicators shown via pack status in menu; avoid mutating recycled views */ });
+                runOnUiThread(() -> {
+                    if (isDestroyed() || currentSection != SCREEN_LIBRARY) return;
+                    for (GamePackLibrary.Pack pack : visiblePacks) {
+                        if (!GamePackLibrary.missingMods(pack, availableMods).isEmpty()) {
+                            TextView statusView = packStatusViews.get(pack.base + "." + pack.id);
+                            if (statusView != null) { statusView.setText("Missing mod · needs attention"); statusView.setTextColor(0xffffc36a); }
+                        }
+                    }
+                });
             });
         }
 
@@ -655,15 +675,29 @@ public final class LauncherActivity extends Activity {
         if (packs.isEmpty()) panel.addView(theme.muted("No packs yet. Use Create game pack to build one.", 13));
     }
 
+    private void maybeReopenPackBuilder() {
+        if (pendingBuilderBase == null) return;
+        String base = pendingBuilderBase; String name = pendingBuilderName; ArrayList<String> mods = pendingBuilderMods;
+        String packId = pendingBuilderPackId; boolean editing = pendingBuilderEditing;
+        pendingBuilderBase = null; pendingBuilderName = null; pendingBuilderMods = null; pendingBuilderPackId = null; pendingBuilderEditing = false;
+        ManagedGames.Game game = null;
+        for (ManagedGames.Game g : games) if (gameId(g).equals(base)) { game = g; break; }
+        if (game == null) { showGames("Imported content, but the base game for the pack builder is unavailable."); return; }
+        openPackBuilder(game, packId, name, mods);
+    }
+
     private void openPackBuilder(ManagedGames.Game game, String existingPackId) {
+        openPackBuilder(game, existingPackId, null, null);
+    }
+    private void openPackBuilder(ManagedGames.Game game, String existingPackId, String presetName, ArrayList<String> presetMods) {
         if (game == null) { showGames("Choose a base game first."); return; }
         final boolean editing = existingPackId != null && !existingPackId.isEmpty();
-        final String packId = editing ? existingPackId : ("pack-" + java.util.UUID.randomUUID());
+        final String packId = editing ? existingPackId : GamePackLibrary.newPackId();
         final EditText nameInput = new EditText(this); nameInput.setSingleLine(true);
-        nameInput.setText(editing ? packStore.name(gameId(game), packId) : "");
+        nameInput.setText(presetName != null ? presetName : (editing ? packStore.name(gameId(game), packId) : ""));
         nameInput.setHint("Game pack name");
         final ArrayList<ManagedGames.Game> mods = libraryRepository.modInventory();
-        final ArrayList<String> selectedMods = new ArrayList<>(editing ? packStore.mods(gameId(game), packId) : selectedMods(game));
+        final ArrayList<String> selectedMods = new ArrayList<>(presetMods != null ? presetMods : (editing ? packStore.mods(gameId(game), packId) : selectedMods(game)));
         final boolean[] enabled = new boolean[mods.size()];
         for (int i = 0; i < mods.size(); i++) enabled[i] = selectedMods.contains(modId(mods.get(i)));
         final String[] modNames = new String[mods.size()];
@@ -748,7 +782,15 @@ public final class LauncherActivity extends Activity {
                 boolean[] checked = new boolean[mods.size()];
                 for (int i = 0; i < mods.size(); i++) checked[i] = selectedMods.contains(modId(mods.get(i)));
                 new AlertDialog.Builder(this).setTitle("Select mods").setMultiChoiceItems(modNames, checked, (d, which, isChecked) -> checked[which] = isChecked)
-                    .setNeutralButton("Import mod file", (d, w) -> { selectDocuments(SELECT_MODS); showGames("Import started. Open the builder again after import completes to add the mod."); })
+                    .setNeutralButton("Import mod file", (d, w) -> {
+                        pendingBuilderPackId = editing ? packId : null;
+                        pendingBuilderName = nameInput.getText().toString().trim();
+                        pendingBuilderMods = new ArrayList<>(selectedMods);
+                        pendingBuilderBase = gameId(game);
+                        pendingBuilderEditing = editing;
+                        selectDocuments(SELECT_MODS);
+                        showGames("Import started. The pack builder will reopen after import.");
+                    })
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Apply", (d, w) -> {
                         ArrayList<String> next = new ArrayList<>();
@@ -763,39 +805,46 @@ public final class LauncherActivity extends Activity {
 
         root.addView(theme.muted("Pack-specific options (gameplay/engine/controls/artwork/tags) can be adjusted after saving via Options or Configure.", 12));
         scroll.addView(root);
-        new AlertDialog.Builder(this).setView(scroll)
+        AlertDialog dialog = new AlertDialog.Builder(this).setView(scroll)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save pack", (d, w) -> {
-                String name = nameInput.getText().toString().trim();
-                if (name.isEmpty()) { showGames("Pack name is required."); return; }
-                // Validate missing mods
-                java.util.HashSet<String> availableMods = new java.util.HashSet<>();
-                for (ManagedGames.Game m : mods) if (m.available) availableMods.add(modId(m));
-                ArrayList<String> missing = new ArrayList<>();
-                for (String id : selectedMods) if (!availableMods.contains(id)) missing.add(id);
-                if (!missing.isEmpty()) {
-                    new AlertDialog.Builder(this).setTitle("Missing mods").setMessage("Some selected mods are missing: " + android.text.TextUtils.join(", ", missing) + "\n\nSave anyway? The pack will be kept and can be fixed later.")
-                        .setNegativeButton("Cancel", null).setPositiveButton("Save anyway", (dd, ww) -> savePackFromBuilder(game, packId, name, selectedMods, editing)).show();
-                    return;
-                }
-                savePackFromBuilder(game, packId, name, selectedMods, editing);
-            }).show();
+            .setPositiveButton("Save pack", null).create();
+        dialog.setOnShowListener(di -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = nameInput.getText().toString().trim();
+            if (name.isEmpty()) { nameInput.setError("Name required"); showGames("Pack name is required."); return; }
+            java.util.HashSet<String> availableMods = new java.util.HashSet<>();
+            for (ManagedGames.Game m : mods) if (m.available) availableMods.add(modId(m));
+            ArrayList<String> missing = new ArrayList<>();
+            for (String id : selectedMods) if (!availableMods.contains(id)) missing.add(id);
+            if (!missing.isEmpty()) {
+                new AlertDialog.Builder(this).setTitle("Missing mods").setMessage("Some selected mods are missing:\n" + android.text.TextUtils.join("\n", missing) + "\n\nSave anyway? The pack will be kept and can be fixed later.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Save anyway", (dd, ww) -> { if (savePackFromBuilder(game, packId, name, selectedMods, editing)) dialog.dismiss(); }).show();
+                return;
+            }
+            if (savePackFromBuilder(game, packId, name, selectedMods, editing)) dialog.dismiss();
+        }));
+        dialog.show();
     }
 
-    private void savePackFromBuilder(ManagedGames.Game game, String packId, String name, ArrayList<String> mods, boolean editing) {
-        String base = gameId(game);
-        if (editing) {
-            packStore.renameOrDuplicate(base, packId, packId, name, false, ModSelection.encode(mods), System.currentTimeMillis());
-            packStore.saveMods(base, packId, mods, System.currentTimeMillis());
-            showGames("Pack updated.");
-        } else {
-            packStore.create(base, packId, name, System.currentTimeMillis());
-            packStore.saveMods(base, packId, mods, System.currentTimeMillis());
-            showGames("Pack created.");
+    private boolean savePackFromBuilder(ManagedGames.Game game, String packId, String name, ArrayList<String> mods, boolean editing) {
+        try {
+            String base = gameId(game);
+            if (editing) {
+                packStore.renameOrDuplicate(base, packId, packId, name, false, ModSelection.encode(mods), System.currentTimeMillis());
+                packStore.saveMods(base, packId, mods, System.currentTimeMillis());
+                showGames("Pack updated.");
+            } else {
+                packStore.create(base, packId, name, System.currentTimeMillis());
+                packStore.saveMods(base, packId, mods, System.currentTimeMillis());
+                showGames("Pack created.");
+            }
+            libraryRepository.invalidatePacks();
+            selectPack(game, packId);
+            showSection(SCREEN_LIBRARY);
+            return true;
+        } catch (Exception e) {
+            showGames("Cannot save game pack: " + message(e));
+            return false;
         }
-        libraryRepository.invalidatePacks();
-        selectPack(game, packId);
-        showSection(SCREEN_LIBRARY);
     }
 
     private void showTouchControlsSubscreen(LinearLayout panel) {
@@ -1140,6 +1189,7 @@ public final class LauncherActivity extends Activity {
                 showGames(text);
                 if (contentPanel != null) showSection(currentSection);
                 if (afterRefresh != null) afterRefresh.run();
+                maybeReopenPackBuilder();
             });
         });
     }
@@ -2164,7 +2214,7 @@ public final class LauncherActivity extends Activity {
                             if (name.isEmpty() || name.length() > 80 || name.chars().anyMatch(Character::isISOControl)) {
                                 showGames("Pack name must be 1–80 characters without control characters."); return;
                             }
-                            String id = UUID.randomUUID().toString();
+                            String id = GamePackLibrary.newPackId();
                             packStore.create(game.hash, id, name, System.currentTimeMillis());
                             selectedPackId = id;
                             refreshPacks("Created pack: " + name + ". Select its mods to continue.");
@@ -2250,7 +2300,7 @@ public final class LauncherActivity extends Activity {
                 if (isDestroyed()) return;
                 busy = false;
                 if (problem != null) { showGames("Cannot import pack: " + problem); return; }
-                String id = UUID.randomUUID().toString();
+                String id = GamePackLibrary.newPackId();
                 packStore.importPack(selection.base, id, result.name, selection.mods);
                 refresh("Imported pack: " + result.name, () -> {
                     for (ManagedGames.Game game : games) if (selection.base.equals(game.hash)) { selectPack(game, id); break; }

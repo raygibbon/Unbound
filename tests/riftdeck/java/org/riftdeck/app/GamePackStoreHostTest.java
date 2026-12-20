@@ -29,8 +29,9 @@ public final class GamePackStoreHostTest {
         GamePackStore store = new GamePackStore(prefs);
         ProfileConfigStore profiles = new ProfileConfigStore(prefs);
         String base = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        String first = "12345678-1234-1234-1234-123456789abc";
-        String copy = "87654321-4321-4321-4321-cba987654321";
+        String first = GamePackLibrary.newPackId();
+        String copy = GamePackLibrary.newPackId();
+        if (!GamePackLibrary.validId(first) || !GamePackLibrary.validId(copy)) throw new AssertionError("generated ids invalid");
         if (profiles.arguments(base, first).length != 0) throw new AssertionError("unconfigured profile");
         store.create(base, first, "Original", 1);
         store.saveMods(base, first, Arrays.asList("b/second.pk3", "a/first.wad"), 2);
@@ -60,6 +61,19 @@ public final class GamePackStoreHostTest {
         prefs.values.put("pack.current." + base, "invalid");
         try { store.launchSelection(base); throw new AssertionError("invalid selection launched"); }
         catch (IllegalStateException expected) { }
+        // Regression: builder-generated IDs must be accepted; prefixed IDs must be rejected.
+        MemoryPreferences prefs2 = new MemoryPreferences();
+        GamePackStore store2 = new GamePackStore(prefs2);
+        String base2 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        String builderId = GamePackLibrary.newPackId();
+        store2.create(base2, builderId, "Builder Pack", 10);
+        store2.saveMods(base2, builderId, Arrays.asList("m1/mod.pk3", "m2/mod.pk3"), 11);
+        store2.select(base2, builderId, false);
+        GamePackStore.LaunchSelection built = store2.launchSelection(base2);
+        if (!built.packId.equals(builderId) || !built.mods.equals(Arrays.asList("m1/mod.pk3", "m2/mod.pk3")))
+            throw new AssertionError("builder-style create/save/select/launch path failed");
+        try { store2.create(base2, "pack-" + java.util.UUID.randomUUID(), "Bad", 12); throw new AssertionError("prefixed id accepted"); }
+        catch (IllegalArgumentException expected) { }
         System.out.println("PASS: pack and profile persistence and ordered duplication");
     }
 }
