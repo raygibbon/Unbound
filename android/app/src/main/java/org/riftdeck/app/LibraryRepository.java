@@ -50,7 +50,7 @@ final class LibraryRepository {
     }
     LibraryRepository(ContentCatalog catalog, File games, File mods, File launchContent, GamePackStore packStore) {
         this.catalog = catalog; this.games = games; this.mods = mods; this.launchContent = launchContent; this.packStore = packStore;
-        this.managedCache = new SnapshotCache<>(() -> new ManagedFiles(ManagedGames.list(games), ManagedGames.listMods(mods)));
+        this.managedCache = new SnapshotCache<>(this::loadManagedFiles);
         this.cache = new SnapshotCache<>(this::loadInventory);
         this.packCache = new SnapshotCache<>(this::loadPacks);
     }
@@ -62,9 +62,13 @@ final class LibraryRepository {
     void invalidate() { managedCache.invalidate(); invalidateCatalogue(); }
     void invalidateCatalogue() { cache.invalidate(); packCache.invalidate(); }
     void invalidatePacks() { packCache.invalidate(); }
-    private Inventory loadInventory() {
-        ManagedFiles discovered = managedCache.get();
+    private ManagedFiles loadManagedFiles() {
+        ManagedFiles discovered = new ManagedFiles(ManagedGames.list(games), ManagedGames.listMods(mods));
         catalog.reconcileManaged(discovered.games, discovered.mods);
+        return discovered;
+    }
+    private Inventory loadInventory() {
+        managedCache.get();
         ArrayList<ManagedGames.Game> localGames = catalog.managedFiles(ContentCatalog.GAMES, games);
         ArrayList<ManagedGames.Game> localMods = catalog.managedFiles(ContentCatalog.MODS, mods);
         ArrayList<ManagedGames.Game> documents = new ArrayList<>();
