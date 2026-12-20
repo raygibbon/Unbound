@@ -52,6 +52,8 @@ public final class LauncherActivity extends Activity {
     private final java.util.HashSet<Integer> controllerDown = new java.util.HashSet<>();
     private boolean busy;
     private boolean gameStarting;
+    private boolean libraryLoading;
+    private long libraryRefreshGeneration;
     private ContentCatalog catalog;
     private LibraryRepository libraryRepository;
     private GamePackStore packStore;
@@ -433,10 +435,10 @@ public final class LauncherActivity extends Activity {
             !catalog.entries(ContentCatalog.GAMES).isEmpty() || !catalog.entries(ContentCatalog.MODS).isEmpty()));
         cancel.setEnabled(busy && !cancelImport.get()); cancel.setVisibility(busy ? android.view.View.VISIBLE : android.view.View.GONE);
         ManagedGames.Game selected = selectedGame();
-        play.setEnabled(!busy && selected != null && selected.available && !selected.info.needsBase);
+        play.setEnabled(!busy && !libraryLoading && selected != null && selected.available && !selected.info.needsBase);
         touchSettings.setEnabled(!busy); editLayout.setEnabled(!busy);
-        modImport.setEnabled(!busy); modSelect.setEnabled(!busy && !games.isEmpty());
-        packButton.setEnabled(!busy && !games.isEmpty()); profileSettings.setEnabled(!busy && !games.isEmpty());
+        modImport.setEnabled(!busy); modSelect.setEnabled(!busy && !libraryLoading && !games.isEmpty());
+        packButton.setEnabled(!busy && !libraryLoading && !games.isEmpty()); profileSettings.setEnabled(!busy && !libraryLoading && !games.isEmpty());
         updateLaunchSummary();
     }
     private void updateLaunchSummary() {
@@ -448,17 +450,37 @@ public final class LauncherActivity extends Activity {
         if (detailsArtwork != null) detailsArtwork.setImageDrawable(selectedPackId != null ? packArtwork(game, selectedPackId) : contentArtwork("game", game, coverName(game)));
         if (packActionsButton != null) packActionsButton.setVisibility(selectedPackId == null ? android.view.View.GONE : android.view.View.VISIBLE);
     }
-    private void refresh(String text) {
-        java.util.HashSet<String> preserve = new java.util.HashSet<>(GamePackLibrary.baseIds(getPreferences(MODE_PRIVATE).getAll()));
-        if (selectedId != null) preserve.add(selectedId);
-        LibraryRepository.Snapshot snapshot = libraryRepository.games(preserve);
-        libraryGames.clear(); libraryGames.addAll(snapshot.visible);
-        games.clear(); games.addAll(snapshot.available);
-        ArrayList<String> available = new ArrayList<>();
-        for (ManagedGames.Game game : (selectedPackId == null ? visibleGames() : games)) available.add(gameId(game));
-        selectedId = LibrarySelection.reconcile(selectedId, available);
+    private void refresh(String text) { refresh(text, null); }
+    private void refresh(String text, Runnable afterRefresh) {
+        final long generation = ++libraryRefreshGeneration;
+        final String selectedAtStart = selectedId;
+        final java.util.HashSet<String> preserve = new java.util.HashSet<>(GamePackLibrary.baseIds(getPreferences(MODE_PRIVATE).getAll()));
+        if (selectedAtStart != null) preserve.add(selectedAtStart);
+        libraryRepository.invalidate();
+        libraryLoading = true;
         showGames(text);
-        if (contentPanel != null) showSection(currentSection);
+        background.execute(() -> {
+            LibraryRepository.Snapshot snapshot = null;
+            String error = null;
+            try { snapshot = libraryRepository.games(preserve); }
+            catch (RuntimeException e) { error = message(e); }
+            final LibraryRepository.Snapshot loaded = snapshot;
+            final String failure = error;
+            runOnUiThread(() -> {
+                if (isDestroyed() || generation != libraryRefreshGeneration) return;
+                if (!java.util.Objects.equals(selectedAtStart, selectedId)) { refresh(text, afterRefresh); return; }
+                libraryLoading = false;
+                if (failure != null) { showGames("Cannot refresh library: " + failure); return; }
+                libraryGames.clear(); libraryGames.addAll(loaded.visible);
+                games.clear(); games.addAll(loaded.available);
+                ArrayList<String> available = new ArrayList<>();
+                for (ManagedGames.Game game : (selectedPackId == null ? visibleGames() : games)) available.add(gameId(game));
+                selectedId = LibrarySelection.reconcile(selectedId, available);
+                showGames(text);
+                if (contentPanel != null) showSection(currentSection);
+                if (afterRefresh != null) afterRefresh.run();
+            });
+        });
     }
     private void selectDocuments(int request) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -1631,9 +1653,10 @@ public final class LauncherActivity extends Activity {
                 if (problem != null) { showGames("Cannot import pack: " + problem); return; }
                 String id = UUID.randomUUID().toString();
                 packStore.importPack(result.base, id, result.name, ids);
-                refresh("Imported pack: " + result.name);
-                for (ManagedGames.Game game : games) if (game.fingerprint.equals(result.base)) { selectGame(game); break; }
-                if (contentPanel != null) showSection(currentSection);
+                refresh("Imported pack: " + result.name, () -> {
+                    for (ManagedGames.Game game : games) if (result.base.equals(game.fingerprint)) { selectGame(game); break; }
+                    if (contentPanel != null) showSection(currentSection);
+                });
             });
         });
     }
@@ -1741,7 +1764,7 @@ public final class LauncherActivity extends Activity {
     }
     private void startSelectedGame() {
         ManagedGames.Game game = selectedGame();
-        if (busy || game == null) return;
+        if (busy || libraryLoading || game == null) return;
         if (game.info.needsBase) {
             showGames("This WAD appears to be a mod and needs a base game. Import it as a mod and select a base game.");
             return;

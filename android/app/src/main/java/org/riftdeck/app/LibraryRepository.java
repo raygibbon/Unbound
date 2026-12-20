@@ -15,20 +15,37 @@ final class LibraryRepository {
     }
     private final ContentCatalog catalog;
     private final File games, mods, launchContent;
+    private final SnapshotCache<Inventory> cache;
+    private static final class Inventory {
+        final ArrayList<ManagedGames.Game> games, mods, documents;
+        Inventory(ArrayList<ManagedGames.Game> games, ArrayList<ManagedGames.Game> mods, ArrayList<ManagedGames.Game> documents) {
+            this.games = games; this.mods = mods; this.documents = documents;
+        }
+    }
     LibraryRepository(ContentCatalog catalog, File games, File mods, File launchContent) {
         this.catalog = catalog; this.games = games; this.mods = mods; this.launchContent = launchContent;
+        this.cache = new SnapshotCache<>(this::loadInventory);
     }
     static ManagedGames.Game localAwareReference(ContentCatalog.Entry entry, File root) {
         return new ManagedGames.Game(new File(entry.name), WadInfo.reference(entry.size),
             entry.id, entry.fingerprint, entry.uri, entry.available ||
                 PrivateContent.hasLocalCopy(root, entry.name, entry.fingerprint));
     }
+    void invalidate() { cache.invalidate(); }
+    private Inventory loadInventory() {
+        ArrayList<ManagedGames.Game> localGames = ManagedGames.list(games);
+        ArrayList<ManagedGames.Game> localMods = ManagedGames.listMods(mods);
+        ArrayList<ManagedGames.Game> documents = new ArrayList<>();
+        for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED})
+            for (ContentCatalog.Entry entry : catalog.entries(category)) documents.add(localAwareReference(entry, launchContent));
+        return new Inventory(localGames, localMods, documents);
+    }
     ArrayList<ManagedGames.Game> inventory() { return inventory(false); }
     private ArrayList<ManagedGames.Game> inventory(boolean modsFirst) {
-        ArrayList<ManagedGames.Game> result = modsFirst ? ManagedGames.listMods(mods) : ManagedGames.list(games);
-        result.addAll(modsFirst ? ManagedGames.list(games) : ManagedGames.listMods(mods));
-        for (String category : new String[]{ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED})
-            for (ContentCatalog.Entry entry : catalog.entries(category)) result.add(localAwareReference(entry, launchContent));
+        Inventory loaded = cache.get();
+        ArrayList<ManagedGames.Game> result = new ArrayList<>(modsFirst ? loaded.mods : loaded.games);
+        result.addAll(modsFirst ? loaded.games : loaded.mods);
+        result.addAll(loaded.documents);
         return result;
     }
     ArrayList<ManagedGames.Game> modInventory() { return inventory(true); }
