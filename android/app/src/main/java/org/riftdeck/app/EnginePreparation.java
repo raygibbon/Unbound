@@ -56,7 +56,7 @@ final class EnginePreparation {
             HashSet<String> preserve = new HashSet<>();
             for (String id : requestedMods) { int slash = id.indexOf('/'); if (slash > 0) preserve.add(id.substring(0, slash)); }
             HashMap<String, ManagedGames.Game> available = new HashMap<>();
-            for (ManagedGames.Game mod : library.mods(preserve, false)) available.put(mod.hash + "/" + mod.wad.getName(), mod);
+            for (ManagedGames.Game mod : library.mods(preserve, false)) available.putIfAbsent(mod.hash + "/" + mod.wad.getName(), mod);
             for (String id : requestedMods) {
                 ManagedGames.Game mod = available.get(id);
                 if (mod == null) {

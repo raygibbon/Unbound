@@ -6,6 +6,12 @@ import java.util.Collections;
 
 public final class LibrarySelectionTest {
     public static void main(String[] args) {
+        ManagedGames.Game later = new ManagedGames.Game(new java.io.File("same.wad"), WadInfo.stored("Same", 1, false), "b");
+        ManagedGames.Game earlier = new ManagedGames.Game(new java.io.File("same.wad"), WadInfo.stored("Same", 1, false), "a");
+        java.util.ArrayList<ManagedGames.Game> tied = new java.util.ArrayList<>(java.util.Arrays.asList(later, earlier));
+        tied.sort(ManagedGames.INVENTORY_ORDER);
+        if (tied.get(0) != earlier) throw new AssertionError("inventory tie must use stable identity");
+
         String a = "hash-a/doom.wad", b = "hash-b/doom2.wad";
         if (!b.equals(LibrarySelection.reconcile(b, Arrays.asList(a, b)))) throw new AssertionError("lost selection");
         if (!b.equals(LibrarySelection.reconcile(b, Arrays.asList(b, a)))) throw new AssertionError("reordered selection");

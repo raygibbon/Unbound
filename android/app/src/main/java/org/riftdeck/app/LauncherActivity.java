@@ -675,7 +675,7 @@ public final class LauncherActivity extends Activity {
 
     private void manageFolders() {
         if (busy) return;
-        ArrayList<ContentCatalog.Folder> folders = catalog.folderDetails();
+        ArrayList<ContentCatalog.Folder> folders = libraryRepository.folderDetailsIfReady();
         if (folders.isEmpty()) { showGames("No folders are registered."); return; }
         CharSequence[] labels = new CharSequence[folders.size()];
         for (int i = 0; i < folders.size(); i++) {
@@ -701,18 +701,17 @@ public final class LauncherActivity extends Activity {
                     } else new AlertDialog.Builder(this).setTitle("Remove folder reference?")
                         .setMessage("Remove this folder from the library? Original files will not be deleted. Existing assignments are retained; packs may need their content reconnected.")
                         .setNegativeButton("Cancel", null).setPositiveButton("Remove Reference", (confirm, ignored) -> {
-                            catalog.removeFolder(folder.uri); refresh("Folder reference removed. Original files were retained.");
+                            updateLibrary(() -> catalog.removeFolder(folder.uri), "Folder reference removed. Original files were retained.");
                         }).show();
                 }).setNegativeButton("Cancel", null).show();
         }).setNegativeButton("Close", null).show();
     }
     private void addSelectedFolder(Uri tree, String category) {
         ArrayList<ContentCatalog.Folder> unavailable = new ArrayList<>();
-        for (ContentCatalog.Folder folder : catalog.folderDetails())
+        for (ContentCatalog.Folder folder : libraryRepository.folderDetailsIfReady())
             if (category.equals(folder.category) && !folder.available) unavailable.add(folder);
         if (unavailable.isEmpty()) {
-            catalog.addFolder(tree, category);
-            ArrayList<Uri> one = new ArrayList<>(); one.add(tree); scanFolders(one);
+            registerFolder(tree, category, null);
             return;
         }
 
@@ -723,15 +722,26 @@ public final class LauncherActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Unavailable folders found")
             .setMessage("Reconnect one unavailable folder to this selection, or keep it as a separate location. Existing content references will be preserved.")
             .setItems(choices, (dialog, choice) -> {
-                try {
-                    if (choice == unavailable.size()) catalog.addFolder(tree, category);
-                    else catalog.reconnectFolder(unavailable.get(choice).uri, tree, category);
-                } catch (Exception e) {
-                    showGames("Cannot register folder: " + message(e));
-                    return;
-                }
-                ArrayList<Uri> one = new ArrayList<>(); one.add(tree); scanFolders(one);
+                registerFolder(tree, category, choice == unavailable.size() ? null : unavailable.get(choice).uri);
             }).setNegativeButton("Cancel", null).show();
+    }
+    private void registerFolder(Uri tree, String category, Uri previous) {
+        if (busy) return;
+        busy = true; showGames("Registering folder…");
+        background.execute(() -> {
+            String error = null;
+            try {
+                if (previous == null) catalog.addFolder(tree, category);
+                else catalog.reconnectFolder(previous, tree, category);
+            } catch (Exception e) { error = message(e); }
+            String failure = error;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                busy = false;
+                if (failure != null) { showGames("Cannot register folder: " + failure); return; }
+                ArrayList<Uri> one = new ArrayList<>(); one.add(tree); scanFolders(one);
+            });
+        });
     }
     private void showInventory(LinearLayout panel) {
         Button rescanAll = new Button(this); rescanAll.setText("Rescan All");
@@ -749,8 +759,7 @@ public final class LauncherActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("Remove missing references?")
                 .setMessage("Only unavailable catalogue references will be removed. Original files will never be deleted. Packs that reference them may need content reconnected.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Remove", (d, w) -> {
-                    int removed = catalog.removeMissingReferences();
-                    refresh("Removed " + removed + " missing reference(s). Original files were retained.");
+                    updateLibrary(() -> catalog.removeMissingReferences(), "Missing references removed. Original files were retained.");
                 }).show());
         addButton(panel, removeMissing);
 
@@ -864,7 +873,7 @@ public final class LauncherActivity extends Activity {
         String[] actions = {"View content locations", "Locate Missing File", "Delete from Inventory", "Change classification"};
         new AlertDialog.Builder(this).setTitle(entry.name).setItems(actions, (dialog, action) -> {
             if (action == 0) {
-                ArrayList<String> locations = catalog.locations(entry.category, entry.id);
+                ArrayList<String> locations = libraryRepository.locationsIfReady(entry.category, entry.id);
                 new AlertDialog.Builder(this).setTitle("Content locations")
                     .setMessage(locations.isEmpty() ? "No references remain." : android.text.TextUtils.join("\n", locations))
                     .setPositiveButton("Close", null).show();
@@ -2013,9 +2022,8 @@ public final class LauncherActivity extends Activity {
             Uri tree = data.getData();
             try {
                 retainFolderPermission(data, tree);
-                catalog.reconnectFolder(Uri.parse(oldUri), tree, category);
             } catch (Exception e) { showGames("Cannot reconnect folder: " + message(e)); return; }
-            ArrayList<Uri> one = new ArrayList<>(); one.add(tree); scanFolders(one);
+            registerFolder(tree, category, Uri.parse(oldUri));
             return;
         }
         if (result != RESULT_OK || data == null) { if (request == EXPORT_PACK) pendingExport = null; return; }

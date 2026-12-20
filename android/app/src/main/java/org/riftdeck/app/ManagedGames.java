@@ -108,6 +108,10 @@ final class ManagedGames {
             return new Game(target, info, hash);
         } finally { if (temp.exists()) temp.delete(); }
     }
+    static final Comparator<Game> INVENTORY_ORDER = Comparator.comparing((Game game) -> game.info.needsBase)
+        .thenComparing(Game::toString).thenComparing(game -> game.hash)
+        .thenComparing(game -> game.wad.getName())
+        .thenComparing(game -> game.uri == null ? "" : game.uri);
     static ArrayList<Game> list(File root) { return list(root, false); }
     static ArrayList<Game> listMods(File root) { return list(root, true); }
     private static ArrayList<Game> list(File root, boolean mod) {
@@ -121,7 +125,7 @@ final class ManagedGames {
                 try { games.add(new Game(file, mod ? WadInfo.readMod(file, file.getName()) : WadInfo.read(file), dir.getName())); } catch (IOException ignored) { }
             }
         }
-        games.sort(Comparator.comparing((Game game) -> game.info.needsBase).thenComparing(Game::toString));
+        games.sort(INVENTORY_ORDER);
         return games;
     }
 }

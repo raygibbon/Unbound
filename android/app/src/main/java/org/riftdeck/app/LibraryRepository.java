@@ -22,6 +22,8 @@ final class LibraryRepository {
         final ArrayList<ManagedGames.Game> games, mods, documents;
         final ArrayList<ContentCatalog.Entry> entries;
         final ArrayList<Uri> folders;
+        final ArrayList<ContentCatalog.Folder> folderDetails;
+        final HashMap<String, ArrayList<String>> locationLists;
         final HashMap<String, String> classifications;
         final HashSet<String> excluded;
         final HashMap<String, Integer> locations;
@@ -30,9 +32,10 @@ final class LibraryRepository {
                   ArrayList<ManagedGames.Game> documents, ArrayList<ContentCatalog.Entry> entries,
                   ArrayList<Uri> folders, HashMap<String, String> classifications,
                   HashSet<String> excluded, HashMap<String, Integer> locations,
-                  HashMap<String, ContentCatalog.UserMetadata> metadata) {
+                  HashMap<String, ContentCatalog.UserMetadata> metadata, ArrayList<ContentCatalog.Folder> folderDetails,
+                  HashMap<String, ArrayList<String>> locationLists) {
             this.games = games; this.mods = mods; this.documents = documents; this.entries = entries;
-            this.folders = folders; this.classifications = classifications; this.excluded = excluded; this.locations = locations; this.metadata = metadata;
+            this.folders = folders; this.folderDetails = folderDetails; this.locationLists = locationLists; this.classifications = classifications; this.excluded = excluded; this.locations = locations; this.metadata = metadata;
         }
     }
     LibraryRepository(ContentCatalog catalog, File games, File mods, File launchContent) {
@@ -54,11 +57,14 @@ final class LibraryRepository {
         ArrayList<ManagedGames.Game> documents = new ArrayList<>();
         ArrayList<ContentCatalog.Entry> entries = new ArrayList<>();
         HashMap<String, Integer> locations = new HashMap<>();
+        HashMap<String, ArrayList<String>> locationLists = new HashMap<>();
         String[] categories = {ContentCatalog.GAMES, ContentCatalog.MODS, ContentCatalog.UNCLASSIFIED};
         for (String category : categories) for (ContentCatalog.Entry entry : catalog.entries(category)) {
             entries.add(entry);
             documents.add(localAwareReference(entry, launchContent));
-            locations.put(category + ":" + entry.id, catalog.locations(category, entry.id).size());
+            ArrayList<String> found = catalog.locations(category, entry.id);
+            locationLists.put(category + ":" + entry.id, found);
+            locations.put(category + ":" + entry.id, found.size());
         }
         HashMap<String, String> classifications = new HashMap<>();
         HashSet<String> excluded = new HashSet<>();
@@ -68,7 +74,7 @@ final class LibraryRepository {
             classifications.put(game.hash, catalog.classification(game.hash, null));
             for (String category : categories) if (catalog.isExcluded(category, game.hash)) excluded.add(category + ":" + game.hash);
         }
-        return new Inventory(localGames, localMods, documents, entries, catalog.folders(), classifications, excluded, locations, catalog.userMetadata());
+        return new Inventory(localGames, localMods, documents, entries, catalog.folders(), classifications, excluded, locations, catalog.userMetadata(), catalog.folderDetails(), locationLists);
     }
     ArrayList<ContentCatalog.Entry> entriesIfReady(String category) {
         ArrayList<ContentCatalog.Entry> result = new ArrayList<>(); Inventory loaded = cache.peek();
@@ -78,6 +84,13 @@ final class LibraryRepository {
     int locationCount(String category, String id) {
         Inventory loaded = cache.peek(); Integer count = loaded == null ? null : loaded.locations.get(category + ":" + id);
         return count == null ? 0 : count;
+    }
+    ArrayList<ContentCatalog.Folder> folderDetailsIfReady() {
+        Inventory loaded = cache.peek(); return loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.folderDetails);
+    }
+    ArrayList<String> locationsIfReady(String category, String id) {
+        Inventory loaded = cache.peek(); ArrayList<String> found = loaded == null ? null : loaded.locationLists.get(category + ":" + id);
+        return found == null ? new ArrayList<>() : new ArrayList<>(found);
     }
     ArrayList<Uri> foldersIfReady() { Inventory loaded = cache.peek(); return loaded == null ? new ArrayList<>() : new ArrayList<>(loaded.folders); }
     ArrayList<ManagedGames.Game> localGames() { return new ArrayList<>(cache.get().games); }

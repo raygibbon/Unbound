@@ -77,7 +77,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
                 if (prior == null || (!prior.available && available)) result.put(key, entry);
             }
         }
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT i.canonical_id,i.uri,k.name,k.size,k.sha256,i.available FROM individual i JOIN canonical k ON k.id=i.canonical_id WHERE i.category=? ORDER BY k.name COLLATE NOCASE", new String[]{category})) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT i.canonical_id,i.uri,k.name,k.size,k.sha256,i.available FROM individual i JOIN canonical k ON k.id=i.canonical_id WHERE i.category=? ORDER BY k.name COLLATE NOCASE,i.uri", new String[]{category})) {
             while (c.moveToNext()) {
                 String id = c.getString(0), fingerprint = c.getString(4);
                 String key = id;
@@ -339,7 +339,7 @@ final class ContentCatalog extends SQLiteOpenHelper {
                 result.add(new ManagedGames.Game(file, WadInfo.stored(c.getString(2), c.getLong(3), c.getInt(4) != 0), id));
             }
         }
-        result.sort(java.util.Comparator.comparing((ManagedGames.Game game) -> game.info.needsBase).thenComparing(ManagedGames.Game::toString));
+        result.sort(ManagedGames.INVENTORY_ORDER);
         return result;
     }
     private static void createClassifications(SQLiteDatabase db) {
